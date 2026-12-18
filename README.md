@@ -1,0 +1,84 @@
+# vclova-desk — LINE Clova Desk (IF-S700N) エミュレータ
+
+実機 LINE Clova Desk の eMMC ダンプと公開カーネルソースをもとに、Windows 上の QEMU で
+Clova Desk の Android 環境を起動するための一式です。実機のクラウドサービスは提供終了して
+いるため、初期設定を完走させるダミーサーバと、スマートフォンアプリ役の仮想端末を同梱して
+います。
+
+本リポジトリにはソースコードとビルド・運用スクリプトのみを収録しています。QEMU 本体、
+Android システムイメージ、実機ダンプなどは含みません。入手方法と配置は
+[docs/setup.md](docs/setup.md) を参照してください。
+
+## 構成の概要
+
+| 項目 | 実機 | エミュレータ |
+|---|---|---|
+| SoC / マシン | Qualcomm MSM8953 (Cortex-A53 x8) | QEMU `virt` (Cortex-A53, TCG) |
+| カーネル | 3.18.31-perf (GCC 4.9) | 同一ソースを QEMU 向け構成で再ビルド |
+| OS | Android 7.1.2 | ダンプした system パーティションを無改造で使用 |
+| 画面 | 7 インチ 1024x600 | ramfb 1024x600 + ソフトウェア描画 |
+| 音声 | ADSP + コーデック | 仮想 ALSA カード → PC のスピーカー / マイク |
+| Wi-Fi | WCN36xx | `mac80211_hwsim` による仮想 AP 経由でインターネット接続 |
+| Bluetooth | WCN36xx | HCI を PC 上の netsimd (RootCanal 内蔵) へ中継 |
+
+system パーティションは変更していません。実機との差分はすべてカーネルと ramdisk 側にあり、
+system 内のファイルを置き換える必要がある箇所は、起動時の bind マウントで対応しています。
+詳細は [docs/architecture.md](docs/architecture.md) を参照してください。
+
+## ディレクトリ構成
+
+```
+vclova-desk/
+├─ ManagerUI.cmd          管理 GUI の起動 (ダブルクリック)
+├─ run.ps1                エミュレータ起動スクリプト (QEMU のコマンドライン)
+├─ setup.ps1              ダンプから起動に必要なものを生成
+├─ clovaphone.ps1         実物の CLOVA アプリを動かす仮想スマートフォン (Android Emulator)
+├─ manager.ps1            画面なしの道具 (ダミーサーバ、MITM、スマホ役)
+├─ src/manager/           管理 GUI の実装 (WPF、C# + XAML、ui.ps1 が起動)
+├─ kernel/                カーネルのビルドスクリプトと QEMU 向けドライバ・パッチ
+├─ ramdisk_overlay/       ramdisk に追加するファイル (init スクリプト、各種制御スクリプト)
+├─ gles/ hwc/ boot/       ソフトウェア描画・HAL・起動補助のネイティブコード
+├─ tools/                 ビルド・運用・調査の補助スクリプト (Python / シェル)
+└─ docs/                  手順書
+```
+
+## 動作環境
+
+- Windows 10 / 11 (x64)
+- Windows 版 Python 3
+- WSL2 (Ubuntu) — ビルド時のみ使用。実行には不要です。
+
+## 導入の流れ
+
+1. サードパーティ製ソフトウェアと実機ダンプを配置する — [docs/setup.md](docs/setup.md)
+2. ディスクイメージ・カーネル・ramdisk をビルドする — [docs/build.md](docs/build.md) / [docs/images.md](docs/images.md)
+3. 管理 GUI (`ManagerUI.cmd`) または `run.ps1` で起動する
+4. 必要に応じて、実物のアプリでのペアリング ([docs/pairing.md](docs/pairing.md)) や
+   通信の傍受 ([docs/capture.md](docs/capture.md)) を行う
+
+## 手順書
+
+| 文書 | 内容 |
+|---|---|
+| [docs/setup.md](docs/setup.md) | 前提ソフトウェアと実機ダンプの入手・配置 |
+| [docs/build.md](docs/build.md) | カーネル・ネイティブライブラリ・ramdisk・証明書のビルド |
+| [docs/images.md](docs/images.md) | boot.img と eMMC ディスクイメージの作り方 |
+| [docs/pairing.md](docs/pairing.md) | Android Emulator (AVD) と実物の CLOVA アプリによるペアリング |
+| [docs/capture.md](docs/capture.md) | 端末全体の HTTPS 通信の傍受 (MITM + Frida) |
+| [docs/architecture.md](docs/architecture.md) | 実機との差分と内部構成 |
+| [AGENTS.md](AGENTS.md) | 開発上の決まりと注意点 |
+
+## 制限事項
+
+- x86 上での ARM64 命令エミュレーション (TCG) のため、実機より低速です。
+- GPU はソフトウェア実装のみです。OpenGL ES 2.0 以上を必須とする画面の一部は表示できません。
+- 無線はすべて仮想です。Bluetooth は netsimd 内の仮想機器としか通信できません。
+- Clova のクラウドサービスは終了しているため、音声認識・会話・音楽などの応答は返しません。
+  ダミーサーバは初期設定を完走させるためのもので、ホーム画面の表示までを対象とします。
+
+## 権利・出典
+
+- カーネルソース: [clovadevice/desk](https://github.com/clovadevice/desk)
+- system イメージおよび eMMC ダンプは実機由来です。再配布せず、各自の実機から取得してください。
+- NAVER CLOVA アプリ、QEMU、Android SDK、Frida、Mesa などのサードパーティ製ソフトウェアは
+  本リポジトリに含みません。各製品のライセンスに従って入手してください。

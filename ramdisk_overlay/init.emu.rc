@@ -1,0 +1,144 @@
+# Clova Desk (IF-S700N) emulator additions for QEMU "virt".
+# Imported from /init.rc (see tools/make_ramdisk.py).  The system partition is
+# never modified; everything hardware specific is neutralised from here.
+
+on post-fs
+    # merging equal memory pages keeps a third of a CPU busy and brings nothing here
+    write /sys/kernel/mm/ksm/run 0
+    # Factory reset when the host asked for one (run.ps1 -Wipe): userdata and
+    # cache are mounted by now and nothing uses them yet.
+    exec u:r:init:s0 root root -- /system/bin/sh /emu/wipe.sh
+    # /emu_fixup.sh: builds /vendor without the Adreno EGL drivers (so that the
+    # software GLES renderer in /system is used) and patches a SurfaceFlinger
+    # crash that happens without the Qualcomm hwcomposer.  See the script.
+    mkdir /dev/emu 0755 root root
+    exec u:r:init:s0 root root -- /system/bin/sh /emu_fixup.sh
+    # Qualcomm HALs that need real MSM8953 hardware (MDSS display, sensor DSP,
+    # TrustZone).  Bind-mounting /dev/null over them makes hw_get_module() fail
+    # cleanly so the framework uses its built-in fallbacks:
+    #   hwcomposer -> (32 bit, unused.  SurfaceFlinger is 64 bit: see /emu_fixup.sh)
+    #   sensors    -> SensorService runs without sensors
+    #   gatekeeper -> gatekeeperd uses the software implementation
+    mount none /dev/null /system/lib/hw/hwcomposer.msm8953.so bind
+    mount none /dev/null /system/lib64/hw/sensors.msm8953.so bind
+    mount none /dev/null /system/lib/hw/sensors.msm8953.so bind
+    mount none /dev/null /system/vendor/lib64/hw/gatekeeper.msm8953.so bind
+    mount none /dev/null /system/vendor/lib/hw/gatekeeper.msm8953.so bind
+
+# Live logcat on the host: QEMU connects the virtio console /dev/hvc0 to
+# work\logcat.log (run.ps1).  emu_fixup.sh sets emu.logcat=1 only when the
+# device really exists.
+on property:emu.logcat=1
+    start logcat-emu
+
+service logcat-emu /system/bin/logcat -v threadtime -b main -b system -b crash -f /dev/hvc0
+    class core
+    user root
+    group root log
+    seclabel u:r:init:s0
+    disabled
+
+# Audio relay between the emusnd card and the host (virtio-serial ports named
+# emu.audio.out / emu.audio.in, see run.ps1 and tools/audio_bridge.py).
+on property:emu.audio=1
+    start emusnd-out
+    start emusnd-in
+
+service emusnd-out /system/bin/sh /emu/audio_relay.sh out
+    class core
+    user root
+    group root audio
+    seclabel u:r:init:s0
+    disabled
+
+service emusnd-in /system/bin/sh /emu/audio_relay.sh in
+    class core
+    user root
+    group root audio
+    seclabel u:r:init:s0
+    disabled
+
+# Wi-Fi mode (see /emu_fixup.sh): keep the management NIC reachable (adb, and the
+# Bluetooth controller on the PC), run the simulated access point and make it a
+# saved network.
+on property:emu.net=wifi
+    start emu-net
+    start emu-ap
+
+# wpa_supplicant in access point mode on the simulated radio emuap0
+service emu-ap /system/bin/sh /emu/ap_run.sh
+    class core
+    user root
+    group root wifi inet net_admin net_raw
+    seclabel u:r:init:s0
+    disabled
+
+service emu-net /system/bin/sh /emu/net_keepalive.sh
+    class core
+    user root
+    group root
+    seclabel u:r:init:s0
+    disabled
+
+on post-fs-data
+    exec u:r:init:s0 root root -- /system/bin/sh /emu/wifi_seed.sh
+    # Clova authorization / CIC servers -> the dummy server on the PC (androidboot.emu_server)
+    exec u:r:init:s0 root root -- /system/bin/sh /emu/server_ctl.sh seed
+
+on boot
+    # adbd over TCP (QEMU forwards host 127.0.0.1:5555 -> guest 5555)
+    start adbd-emu
+    # Qualcomm daemons that cannot work without TrustZone / peripheral manager
+    # hardware.  They only crash and get restarted every 5 seconds, which is
+    # expensive under emulation.  ("stop" also disables the automatic restart.)
+    stop qseecomd
+    stop per_mgr
+    stop per_proxy
+    # adsprpcd (restarts itself every 25 ms without the audio DSP) and audiod
+    # (polls for an ADSP sound card every 100 ms) only burn CPU and flood logcat.
+    stop adsprpcd
+    stop audiod
+    # Bluetooth: the HCI start-up timer defaults to 8 s, which the stock power-on
+    # script alone can use up under emulation.  (The framework gives up after 12 s.)
+    setprop bluetooth.enable_timeout_ms 11000
+
+on nonencrypted
+    stop mdtpd
+    stop qcamerasvr
+    # exits at once and is restarted every 5 seconds
+    stop qcomsysd
+    # shortens the wait for a wallpaper that does not exist (boot/boottune.c)
+    start emu-boottune
+
+service emu-boottune /emu/bin/boottune 1000
+    class late_start
+    user root
+    group root
+    seclabel u:r:init:s0
+    disabled
+    oneshot
+
+on property:init.svc.per_proxy=running
+    stop per_proxy
+
+# The stock "adbd" service is stopped whenever sys.usb.config becomes "none",
+# so the emulator uses its own instance that is not tied to the USB gadget.
+service adbd-emu /sbin/adbd --root_seclabel=u:r:su:s0
+    class core
+    socket adbd stream 660 system system
+    disabled
+    seclabel u:r:adbd:s0
+
+# WebView: the system WebView aborts the app when it cannot create a GLES 2 context for its
+# GPU driver probe.  /emu/webview_fix.sh mounts a copy of webview.apk with that probe disabled.
+# After boot on purpose: the package manager must have scanned the original APK.
+on property:sys.boot_completed=1
+    start emu-webview
+
+service emu-webview /system/bin/sh /emu/webview_fix.sh
+    class late_start
+    user root
+    group root
+    seclabel u:r:init:s0
+    disabled
+    oneshot
