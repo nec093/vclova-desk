@@ -13,7 +13,7 @@
 ```
 # PC 側 (別ターミナルで常駐)
 powershell -File manager.ps1 -Mitm
-tools\frida15-venv\Scripts\python.exe -I tools\frida15_gate.py
+runtime\frida15-venv\Scripts\python.exe -I tools\frida15_gate.py
 
 # ゲスト側 (シリアルの root シェル)
 sh /emu/frida_srv.sh on

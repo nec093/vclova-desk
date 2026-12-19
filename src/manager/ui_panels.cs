@@ -588,7 +588,7 @@ namespace ClovaEmu.Wpf
                         File.Delete(gateLog);
                         // 動いている frida-server は、終わりきるまで待たないと上書きできない
                         s += Emu.SerialRun("sh /emu/frida_srv.sh off; for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -f frida-server >/dev/null || break; sleep 1; done; sh /emu/frida_srv.sh on", 60) + "\n";
-                        string py = Path.Combine(root, "tools\\frida15-venv\\Scripts\\python.exe");
+                        string py = Path.Combine(root, "runtime\\frida15-venv\\Scripts\\python.exe");
                         if (!File.Exists(py)) throw new Exception("not found: " + py);
                         Hidden("cmd.exe", "/c \"\"" + py + "\" -I \"" + Path.Combine(root, "tools\\frida15_gate.py") + "\" > \"" + gateLog
                             + "\" 2> \"" + Path.Combine(work, "frida_gate.err") + "\"\"");

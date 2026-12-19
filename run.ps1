@@ -21,7 +21,7 @@
   - Wi-Fi  : simulated access point (mac80211_hwsim).  SSID / WPA2 passphrase: -ApSsid,
              -ApPassword, or work\wifi_ap.txt (line 1 SSID, line 2 passphrase; written by the
              manager).  Default: open network "ClovaEmu".
-  - Bluetooth: HCI goes to netsimd (netsim\netsimd.exe, the Android Emulator's virtual
+  - Bluetooth: HCI goes to netsimd (runtime\netsimd\netsimd.exe, the Android Emulator's virtual
              controller with RootCanal inside; started here when nothing listens on its port).
              Other virtual devices on the same netsimd share the "air" (LE and Classic).
   - Clova servers: the authorization / CIC servers are pointed at the manager's dummy server
@@ -78,7 +78,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
-$qemu = Join-Path $root "qemu\qemu-system-aarch64.exe"
+$qemu = Join-Path $root "runtime\qemu\qemu-system-aarch64.exe"
 $kernel = Join-Path $root "kernel\Image"
 $ramdisk = Join-Path $root "images\ramdisk-emu.cpio.gz"
 if (-not $Disk) { $Disk = Join-Path $root "images\emmc.img" }
@@ -111,7 +111,7 @@ function Test-Listening([int]$Port) {
 $btAppend = ""
 $netsimHold = $null
 if ($Bluetooth -eq "netsim") {
-    $netsimd = Join-Path $root "netsim\netsimd.exe"
+    $netsimd = Join-Path $root "runtime\netsimd\netsimd.exe"
     if (Test-Listening $NetsimHciPort) {
         # A netsimd without devices is one of ours on its way out (previous run): let it finish
         # and start a fresh one, so that the addresses below are the same on every start.
@@ -141,7 +141,7 @@ if ($Bluetooth -eq "netsim") {
                 Start-Sleep -Milliseconds 300
             } catch { Write-Warning "cannot connect to netsimd on 127.0.0.1:$NetsimHciPort" }
         }
-        else { Write-Warning "netsim\netsimd.exe not found: Bluetooth uses the built-in controller unless something listens on 127.0.0.1:$NetsimHciPort" }
+        else { Write-Warning "runtime\netsimd\netsimd.exe not found: Bluetooth uses the built-in controller unless something listens on 127.0.0.1:$NetsimHciPort" }
     }
     # 10.0.2.2 is the PC's 127.0.0.1 as seen through QEMU's user network (management NIC)
     $btAppend = "emubt.host=10.0.2.2:$NetsimHciPort"

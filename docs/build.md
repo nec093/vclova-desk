@@ -26,7 +26,7 @@ WSL (Ubuntu) で行います。前提ソフトウェアの配置は [setup.md](s
 .\setup.ps1 -RebuildDisk          # ディスクを作り直す (userdata が初期化される)
 ```
 
-主なオプション: `-ImgDir <path>` (ダンプの場所、既定は `..\img`)、`-UserdataMB`、`-CacheMB`、
+主なオプション: `-ImgDir <path>` (ダンプの場所、既定は `img`)、`-UserdataMB`、`-CacheMB`、
 `-WslDistro <name>` (使用する WSL ディストリビューション)。
 
 ネイティブライブラリ (ソフトウェア描画など) は `setup.ps1` の対象外です。初回は下記の
@@ -57,7 +57,7 @@ Mesa の softpipe (GLES 1.x / 2.0) を Android 7.1.2 向けにクロスコンパ
 から参照ライブラリを読み出してから、ビルド・収集します。
 
 ```bash
-IMG_DIR=../img bash tools/extract_devlibs.sh    # system.img から参照ライブラリを読み出す (読み取り専用)
+bash tools/extract_devlibs.sh    # system.img から参照ライブラリを読み出す (読み取り専用)
 bash gles/build_mesa.sh arm64                    # Mesa をビルド
 bash gles/package_gles.sh arm64                  # ramdisk_overlay/emu/gles/lib64 へ収集 + shim をビルド
 ```

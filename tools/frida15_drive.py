@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # frida 15.2.2 (host, venv) からゲストの frida-server へネットワーク接続し、
 # アプリを spawn または attach してピン留め回避スクリプトを注入する。
-#   frida15-venv\Scripts\python.exe tools\frida15_drive.py <target> [spawn|attach] [seconds] [host:port]
+#   runtime\frida15-venv\Scripts\python.exe tools\frida15_drive.py <target> [spawn|attach] [seconds] [host:port]
 import sys, time, os
 
 target = sys.argv[1] if len(sys.argv) > 1 else 'ai.clova.cdk.service'

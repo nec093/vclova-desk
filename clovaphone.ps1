@@ -5,8 +5,8 @@
 #   clovaphone.ps1 -Stop      shut the phone down
 #   clovaphone.ps1 -Wipe      start with an empty phone (removes the NAVER login and the app)
 # Needs: the Clova Desk running with -Bluetooth netsim (default), the Android SDK (emulator, platform-tools),
-#        phone\sdk\...\x86_64 (system image "Android 14 Google APIs x86_64", runs arm64 apps by translation)
-#        and the .xapk of com.naver.nozzle in this folder.
+#        runtime\phone\sdk\...\x86_64 (system image "Android 14 Google APIs x86_64", runs arm64 apps by translation)
+#        and the .xapk of com.naver.nozzle in runtime\.
 param(
     [switch]$Pair,
     [switch]$Stop,
@@ -39,7 +39,7 @@ if ($Stop) {
 }
 
 $work = Join-Path $root "work"
-$phone = Join-Path $root "phone"
+$phone = Join-Path $root "runtime\phone"
 $sysdir = Join-Path $phone "sdk\system-images\android-34\google_apis\x86_64"
 if (-not (Test-Path -LiteralPath (Join-Path $sysdir "system.img"))) {
     throw "system image not found: $sysdir  (unpack x86_64-34_r14.zip of Google's SDK repository there)"
@@ -128,7 +128,7 @@ if (-not (Invoke-Adb shell pm path $package | Where-Object { $_ -like "package:*
     $dir = Join-Path $phone "apk"
     New-Item -ItemType Directory -Force $dir | Out-Null
     $xapk = $null
-    foreach ($f in Get-ChildItem -LiteralPath $root -Filter *.xapk) {
+    foreach ($f in Get-ChildItem -LiteralPath (Join-Path $root "runtime") -Filter *.xapk) {
         $zip = [System.IO.Compression.ZipFile]::OpenRead($f.FullName)
         try {
             if (-not $zip.GetEntry("$package.apk")) { continue }

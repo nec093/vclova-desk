@@ -1,8 +1,8 @@
 #!/bin/bash
 # read-only: copy the libraries the GLES driver links against out of the system partition dump
-# repo root (this script lives in tools/).  The eMMC partition dumps live in $IMG_DIR (default: sibling img/).
+# repo root (this script lives in tools/).  The eMMC partition dumps live in $IMG_DIR (default: img/ in the repo).
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-IMG_DIR="${IMG_DIR:-$REPO/../img}"
+IMG_DIR="${IMG_DIR:-$REPO/img}"
 SYS="$IMG_DIR/25.system.img"
 OUT="$REPO/work/gles/devlibs"
 mkdir -p "$OUT/arm" "$OUT/arm64"

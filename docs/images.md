@@ -10,8 +10,8 @@
 
 ## 実機ダンプの配置
 
-実機 IF-S700N の各パーティションを `<index>.<name>.img` の名前で、リポジトリと同じ階層の `img/`
-ディレクトリに置きます。
+実機 IF-S700N の各パーティションを `<index>.<name>.img` の名前で、リポジトリ内の `img/`
+に置きます。
 
 ```
 img/
@@ -23,8 +23,8 @@ img/
 ```
 
 これらは EDL / firehose による実機の読み出しで得られる想定で、本手順の対象外です。`img/` は
-読み取り専用で参照します。配置先は `setup.ps1 -ImgDir <path>` および
-`tools/build_disk.py --img <path>` で変更できます。
+読み取り専用で参照します。別の場所にあるダンプは `setup.ps1 -ImgDir <path>` および
+`tools/build_disk.py --img <path>` で指定できます。
 
 ## 生成
 
@@ -33,7 +33,7 @@ img/
 ### ramdisk
 
 ```powershell
-python tools\unpack_bootimg.py ..\img\22.boot.img work\boot
+python tools\unpack_bootimg.py img\22.boot.img work\boot
 python tools\make_ramdisk.py work\boot\ramdisk.cpio.gz ramdisk_overlay images\ramdisk-emu.cpio.gz emu/wlan.ko=kernel\wlan.ko
 ```
 
@@ -44,7 +44,7 @@ default 実装への固定、`init.emu.rc` の読み込み、`ramdisk_overlay/` 
 ### ディスクイメージ
 
 ```powershell
-python tools\build_disk.py --img ..\img --out images\emmc.img --cache-mb 256 --userdata-mb 8192
+python tools\build_disk.py --img img --out images\emmc.img --cache-mb 256 --userdata-mb 8192
 wsl python3 tools/format_data.py /mnt/c/.../images/emmc.img
 ```
 

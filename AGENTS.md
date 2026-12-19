@@ -12,9 +12,9 @@ LINE Clova Desk (IF-S700N) を Windows 上の QEMU でエミュレートする�
 
 次は `.gitignore` 済みです。コミットしないでください。
 
-- サードパーティ製ソフトウェア (`qemu/`、`netsim/`、`downloads/`、`phone/sdk/`、
-  `tools/frida15-venv/`、`*.xapk`)。入手先と配置は [docs/setup.md](docs/setup.md)。
-- 実機ダンプ (`img/`) と、そこから生成するイメージ (`images/`、`phone/avd/`)。
+- サードパーティ製ソフトウェア (`runtime/` 配下一式、ビルド用の `downloads/`、`*.xapk`)。入手先と配置は [docs/setup.md](docs/setup.md)。
+- 実機ダンプ (`img/` 配下) と、そこから生成するイメージ (`images/`)。
+  `runtime/` と `img/` は `README.md` のみを管理対象とし、他は `.gitignore` で除外しています。
 - ビルド生成物 (`kernel/Image`、`kernel/wlan.ko`、`ramdisk_overlay/emu/{bin,gles,ca}`、
   `ramdisk_overlay/emu/hwcomposer.so` など)。各 `build.sh` / `setup.ps1` で再生成します。
 - 実行時の作業ディレクトリ・ログ・鍵・機密 (`work/`、`secrets/`、`*.log`、`*.key`、`*.pfx`)。

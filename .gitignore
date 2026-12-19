@@ -1,16 +1,13 @@
-# サードパーティ製ソフトウェア (docs/setup.md の手順で各自が配置する)
-/qemu/
-/netsim/
+# サードパーティ製ソフトウェア (runtime/README.md と docs/setup.md の手順で各自が配置する)
+/runtime/*
+!/runtime/README.md
 /downloads/
-/phone/sdk/
-/phone/apk/
-/tools/frida15-venv/
 *.xapk
 
-# 実機ダンプと、そこから生成するディスク・ブートイメージ
-/img/
+# 実機ダンプ (img/README.md) と、そこから生成するディスク・ブートイメージ
+/img/*
+!/img/README.md
 /images/
-/phone/avd/
 
 # ビルド生成物 (setup.ps1 / 各 build.sh で再生成する)
 /kernel/Image

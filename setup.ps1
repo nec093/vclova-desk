@@ -25,7 +25,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
-if (-not $ImgDir) { $ImgDir = Join-Path (Split-Path -Parent $root) "img" }
+if (-not $ImgDir) { $ImgDir = Join-Path $root "img" }
 $boot = Join-Path $ImgDir "22.boot.img"
 if (-not (Test-Path -LiteralPath $boot)) { throw "boot image not found: $boot" }
 
@@ -60,10 +60,10 @@ else { Write-Host "== 2/4 kernel: exists, skipped (-RebuildKernel to rebuild)" }
 Write-Host "== 3/4 ramdisk"
 $ramdiskExtra = @("emu/wlan.ko=$wlanKo")
 # frida 15.2.2 (ピン留め回避 / TLS 傍受、任意): server はネットワーク待受、gadget は zygote 常駐用。
-# いずれも downloads\frida15 に展開済みのものを使う (.xz から展開)。
-$fridaServer = Join-Path $root "downloads\frida15\frida-server"
+# いずれも runtime\frida15 に展開済みのものを使う (.xz から展開)。
+$fridaServer = Join-Path $root "runtime\frida15\frida-server"
 if (Test-Path -LiteralPath $fridaServer) { $ramdiskExtra += "emu/frida-server=$fridaServer" }
-$fridaGadget = Join-Path $root "downloads\frida15\frida-gadget.so"
+$fridaGadget = Join-Path $root "runtime\frida15\frida-gadget.so"
 if (Test-Path -LiteralPath $fridaGadget) { $ramdiskExtra += "emu/frida-gadget.so=$fridaGadget" }
 Invoke-Py (Join-Path $root "tools\make_ramdisk.py") (Join-Path $root "work\boot\ramdisk.cpio.gz") `
     (Join-Path $root "ramdisk_overlay") (Join-Path $root "images\ramdisk-emu.cpio.gz") @ramdiskExtra

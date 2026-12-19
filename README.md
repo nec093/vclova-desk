@@ -39,7 +39,9 @@ vclova-desk/
 ├─ ramdisk_overlay/       ramdisk に追加するファイル (init スクリプト、各種制御スクリプト)
 ├─ gles/ hwc/ boot/       ソフトウェア描画・HAL・起動補助のネイティブコード
 ├─ tools/                 ビルド・運用・調査の補助スクリプト (Python / シェル)
-└─ docs/                  手順書
+├─ docs/                  手順書
+├─ runtime/               QEMU・netsimd などのサードパーティ製ソフトウェアを置く場所 (中身は Git 管理外)
+└─ img/                   実機ダンプを置く場所 (中身は Git 管理外)
 ```
 
 ## 動作環境
