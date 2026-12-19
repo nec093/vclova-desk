@@ -14,6 +14,8 @@ LINE Clova Desk (IF-S700N) を Windows 上の QEMU でエミュレートする�
 
 - サードパーティ製ソフトウェア (`runtime/` 配下一式、ビルド用の `downloads/`、`*.xapk`)。入手先と配置は [docs/setup.md](docs/setup.md)。
 - 実機ダンプ (`img/` 配下) と、そこから生成するイメージ (`images/`)。
+- ビルド済みパッケージ (`dist/`)。GitHub リリースの添付ファイルとして配布します
+  ([docs/release.md](docs/release.md))。
   `runtime/` と `img/` は `README.md` のみを管理対象とし、他は `.gitignore` で除外しています。
 - ビルド生成物 (`kernel/Image`、`kernel/wlan.ko`、`ramdisk_overlay/emu/{bin,gles,ca}`、
   `ramdisk_overlay/emu/hwcomposer.so` など)。各 `build.sh` / `setup.ps1` で再生成します。
@@ -44,7 +46,9 @@ LINE Clova Desk (IF-S700N) を Windows 上の QEMU でエミュレートする�
 
 ## コーディング上の決まり
 
-- `.ps1` / `.cmd` / `.cs` / `.xaml` は ASCII のみ、改行は CRLF。
+- `.ps1` / `.cmd` は ASCII のみ (Windows PowerShell 5.1 は BOM のない UTF-8 を ANSI として読むため)。
+- `.cs` / `.xaml` は UTF-8 (日本語可。`ui.ps1` / `manager.ps1` が UTF-8 として読み込む)。
+- `.ps1` / `.cmd` / `.cs` / `.xaml` の改行は CRLF (`.gitattributes` で指定)。
 - `.sh` / `.py` / `.c` / `.h` / `init.*.rc` は改行 LF (ゲストと WSL で実行するため。`.gitattributes`
   で固定)。
 - 管理 GUI (`src/manager/`) に Python を使わないでください。補助ツールは Python 可。
@@ -56,6 +60,17 @@ LINE Clova Desk (IF-S700N) を Windows 上の QEMU でエミュレートする�
 - CLI のコンパイル確認: `powershell -File manager.ps1 -Check`。
 - イメージ・カーネル・ramdisk: `powershell -File setup.ps1` ([docs/build.md](docs/build.md))。
 - ネイティブ: `gles/`、`hwc/`、`boot/` の各 `build.sh` (WSL)。
+- 前提ソフトウェアの配置確認: `powershell -File tools\check-deps.ps1 -All`。
+
+## リリースと版の固定
+
+- サードパーティ製ソフトウェアの版とハッシュ値は `tools/fetch-runtime.ps1` の先頭に固定しています。
+  版を上げるときは URL とハッシュ値を同時に更新し、取得から起動までを確認してください。
+- カーネルの上流ソースは `kernel/build.sh` の `DESK_COMMIT` に固定しています。ビルド済み
+  カーネルの対応ソースとなるため、変更した場合は次のリリースで必ずパッケージを作り直します。
+- ビルド済みパッケージは `tools/package-release.ps1` で作成します ([docs/release.md](docs/release.md))。
+  パッケージに実機ダンプ由来のファイルを含めないでください。
+- ライセンスは MIT ([LICENSE](LICENSE))。`kernel/emu/` のみ GPL-2.0 です。
 
 ## 実行中のエミュレータに触れる操作
 

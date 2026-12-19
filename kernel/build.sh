@@ -3,7 +3,7 @@
 #
 #   ソース     : ~/clova-desk-emu/desk        (https://github.com/clovadevice/desk)
 #   コンパイラ : ~/clova-desk-emu/toolchain   (AOSP aarch64-linux-android-4.9, 実機と同じ GCC 4.9)
-#   出力       : ~/clova-desk-emu/out  ->  Emulator/kernel/Image にコピー
+#   出力       : ~/clova-desk-emu/out  ->  kernel/Image にコピー
 #
 # NTFS 上ではビルドが極端に遅いため、ソースとビルド物は WSL のネイティブ FS に置く。
 set -euo pipefail
@@ -16,7 +16,16 @@ OUT="$ROOT/out"
 JOBS="${JOBS:-$(nproc)}"
 
 mkdir -p "$ROOT"
-[ -d "$ROOT/desk/.git" ] || git clone --depth 1 https://github.com/clovadevice/desk "$ROOT/desk"
+# 上流ソースはこのコミットに固定する (配布するビルド済みカーネルの対応ソース)
+DESK_COMMIT="${DESK_COMMIT:-c985e51fbf498933566f31ef4b5a80ed4b7465b0}"
+if [ ! -d "$ROOT/desk/.git" ]; then
+  git init -q "$ROOT/desk"
+  git -C "$ROOT/desk" remote add origin https://github.com/clovadevice/desk
+fi
+if [ "$(git -C "$ROOT/desk" rev-parse -q --verify HEAD 2>/dev/null)" != "$DESK_COMMIT" ]; then
+  git -C "$ROOT/desk" fetch -q --depth 1 origin "$DESK_COMMIT"
+  git -C "$ROOT/desk" checkout -q --force "$DESK_COMMIT"
+fi
 [ -d "$TC/.git" ] || git clone --depth 1 -b android-7.1.2_r36 \
     https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 "$TC"
 

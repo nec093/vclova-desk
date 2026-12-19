@@ -1,8 +1,27 @@
 # ビルド手順
 
 ビルド生成物 (カーネル、ネイティブライブラリ、ramdisk、ディスクイメージ、証明書) は本リポジトリ
-に含みません。以下の手順で生成します。カーネルと ext4 フォーマット、ネイティブビルド、証明書は
-WSL (Ubuntu) で行います。前提ソフトウェアの配置は [setup.md](setup.md) を参照してください。
+に含みません。前提ソフトウェアの配置は [setup.md](setup.md) を参照してください。
+
+## ビルド済みバイナリを使う場合
+
+WSL・NDK・Mesa を必要とする部分は、GitHub リリースのビルド済みパッケージ
+(`vclova-desk-prebuilt-<版>.zip`) で代替できます。`tools/fetch-runtime.ps1` で `runtime/` に
+取得すると、`setup.ps1` が自動で使用します。
+
+| パッケージの内容 | 自分でビルドする場合 |
+|---|---|
+| `kernel/Image`、`kernel/wlan.ko` | 下記「カーネル」 (WSL) |
+| `ramdisk_overlay/emu/gles/`、`hwcomposer.so`、`bin/boottune` | 下記「ネイティブライブラリ」 (WSL、NDK、Mesa) |
+| cache / userdata 用の空の ext4 (`fs/*.fsimg`) | `setup.ps1` が WSL の mke2fs で作成 |
+
+- パッケージ内の `MANIFEST.json` に全ファイルの SHA-256 があり、`setup.ps1` が展開時に照合します。
+- 空の ext4 は既定サイズ (cache 256 MiB、userdata 8192 MiB) 用です。`-CacheMB` / `-UserdataMB`
+  で別のサイズを指定した場合は、従来どおり WSL でフォーマットします。
+- 既存の `kernel/Image` を置き換える場合は `.\setup.ps1 -Prebuilt` を指定します。
+
+以降は、すべてを自分でビルドする場合の手順です。カーネルと ext4 フォーマット、ネイティブ
+ビルドは WSL (Ubuntu) で行います。
 
 ## 一括ビルド (setup.ps1)
 
@@ -27,7 +46,8 @@ WSL (Ubuntu) で行います。前提ソフトウェアの配置は [setup.md](s
 ```
 
 主なオプション: `-ImgDir <path>` (ダンプの場所、既定は `img`)、`-UserdataMB`、`-CacheMB`、
-`-WslDistro <name>` (使用する WSL ディストリビューション)。
+`-WslDistro <name>` (使用する WSL ディストリビューション)、`-Prebuilt` / `-PrebuiltZip <path>`
+(ビルド済みパッケージを使用)。
 
 ネイティブライブラリ (ソフトウェア描画など) は `setup.ps1` の対象外です。初回は下記の
 「ネイティブライブラリ」を先に実行し、生成物を `ramdisk_overlay/emu/` に配置してから
@@ -43,6 +63,7 @@ bash kernel/build.sh clean      # ビルドディレクトリを削除
 ```
 
 - ソースとツールチェーンは `~/clova-desk-emu/` に自動取得します (clovadevice/desk、GCC 4.9)。
+  上流ソースは `kernel/build.sh` の `DESK_COMMIT` のコミットに固定しています。
 - QEMU 向け構成は `kernel/emu/emu.config`、パッチ適用は `kernel/emu/apply.py` が行います。
 - 追加ドライバ (画面・入力・音声・仮想 Wi-Fi・仮想 Bluetooth) は `kernel/emu/*.c` にあります。
 - 出力は `kernel/Image` と `kernel/wlan.ko` です。
@@ -74,12 +95,15 @@ bash boot/build.sh     # ramdisk_overlay/emu/bin/boottune を生成
 
 ## ダミーサーバの証明書 (tools/make_certs.sh)
 
-初期設定を完走させるダミーサーバ用の CA とサーバ証明書を生成します (WSL、openssl)。一度だけ実行
-します。
+初期設定を完走させるダミーサーバ用の CA とサーバ証明書を生成します。一度だけ実行します。
+ペアリング検証と通信傍受で使用し、起動のみであれば不要です。WSL のほか、Git for Windows に
+付属する Git Bash (openssl 同梱) でも実行できます。
 
 ```bash
 bash tools/make_certs.sh
 ```
+
+生成後は `setup.ps1` を再実行し、CA を ramdisk に取り込みます。
 
 - `work/certs/` に CA とサーバ証明書 (`server.pfx`、パスワード `emu`) を作成します。
 - `ramdisk_overlay/emu/ca/<hash>.0` に、Android の信頼ストア形式の CA を配置します。起動時に

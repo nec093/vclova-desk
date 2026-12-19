@@ -20,7 +20,7 @@ Check "netsimd"             (Join-Path $root "runtime\netsimd\netsimd.exe")   "c
 Check "Python 3"            (((Get-Command python -ErrorAction SilentlyContinue)).Source) "install Windows Python 3"
 Check "eMMC dumps (img)"    (Join-Path $root "img\25.system.img")             "place the device's <index>.<name>.img dumps in img\ (docs/setup.md)"
 Check "disk image"          (Join-Path $root "images\emmc.img")              "build it with setup.ps1 (docs/images.md)"
-Check "kernel"              (Join-Path $root "kernel\Image")                 "build it with setup.ps1 (docs/build.md)"
+Check "kernel"              (Join-Path $root "kernel\Image")                 "tools\fetch-runtime.ps1 (prebuilt) then setup.ps1, or build it (docs/build.md)"
 Check "ramdisk"             (Join-Path $root "images\ramdisk-emu.cpio.gz")   "build it with setup.ps1 (docs/build.md)"
 
 if ($All) {

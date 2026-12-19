@@ -4,6 +4,33 @@
 サードパーティ製ソフトウェアと実機由来のデータを各自で用意し、リポジトリ内の所定の場所に
 配置します。配置先はいずれもリポジトリ直下からの相対パスです。
 
+## 取得スクリプト (tools/fetch-runtime.ps1)
+
+公開されているソフトウェアは、取得スクリプトでまとめて入手できます。いずれも版を固定し、
+ダウンロード後にハッシュ値を照合します。PC へのインストールは行いません。
+
+```powershell
+.\tools\fetch-runtime.ps1                    # QEMU、netsimd、ビルド済みバイナリ
+.\tools\fetch-runtime.ps1 -Capture -Phone    # 加えて Frida (傍受) と Android システムイメージ (ペアリング検証)
+```
+
+| 対象 | 取得元 | 配置先 |
+|---|---|---|
+| QEMU for Windows 20261213 | qemu.weilnetz.de | `runtime/qemu/` |
+| netsimd (Android Emulator 37.3.10 に同梱) | dl.google.com | `runtime/netsimd/` |
+| ビルド済みバイナリ (カーネル、ネイティブライブラリ) | 本リポジトリの GitHub リリース | `runtime/` |
+| Frida 15.2.2 (`-Capture`) | github.com/frida、PyPI | `runtime/frida15/`、`runtime/frida15-venv/` |
+| Android 14 システムイメージ (`-Phone`、約 1.5 GB) | dl.google.com | `runtime/phone/sdk/…/x86_64/` |
+
+- 前提として、Windows 版 Python 3 と 7-Zip (QEMU のインストーラを展開するため) が必要です。
+- ダウンロードしたファイルは `runtime/.cache/` に保存し、再実行時は再利用します。取得済みの
+  ファイルがある場合は `-CacheDir <path>` で指定できます。
+- 一部のみ取得する場合は `-Only qemu,netsimd` のように指定します。
+- 実機ダンプ、NAVER CLOVA アプリ、Android SDK は取得の対象外です。以下の各節に従って配置して
+  ください。
+
+以降の各節は、取得スクリプトを使わずに手動で配置する場合の手順を兼ねています。
+
 ## 配置後のディレクトリ構成
 
 ```
@@ -55,10 +82,10 @@ Android SDK の Emulator パッケージに含まれる `netsimd.exe` と関連 
 別の場所にあるダンプを使う場合は `setup.ps1 -ImgDir <path>` で指定できます。詳細は
 [images.md](images.md) を参照してください。
 
-## 3. ビルド環境 (イメージやネイティブライブラリを作る場合)
+## 3. ビルド環境 (カーネルやネイティブライブラリを自分でビルドする場合)
 
-ここで扱うものはビルド時にのみ使用し、実行時には参照しないため、`runtime/` ではなく
-`downloads/` に置きます。
+ビルド済みバイナリ (GitHub リリース) を使う場合、この節は不要です。ここで扱うものはビルド時
+にのみ使用し、実行時には参照しないため、`runtime/` ではなく `downloads/` に置きます。
 
 ### WSL2 (Ubuntu)
 

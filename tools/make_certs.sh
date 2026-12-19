@@ -1,12 +1,15 @@
 #!/bin/bash
-# One-time setup: certificates for the emulator's dummy Clova servers (WSL, needs openssl).
+# One-time setup: certificates for the emulator's dummy Clova servers (WSL or Git Bash, needs openssl).
 #   work/certs/ca.crt, ca.key       private CA (valid from 2020, so a slow guest clock does not matter)
 #   work/certs/server.pfx           server certificate for the manager's dummy server (password "emu")
 #   ramdisk_overlay/emu/ca/<hash>.0 the CA in the format of Android's system trust store
 # The server certificate names: 10.0.3.2 (the PC as seen from the virtual Wi-Fi), 127.0.0.1, localhost and the real
 # Clova host names, so that either URLs by IP or the original host names (with a hosts entry) work.
 set -euo pipefail
-# repo root (this script lives in tools/).  Run under WSL: paths must be /mnt/... POSIX paths.
+# Git Bash (Git for Windows) would rewrite "-subj /CN=..." into a Windows path: keep those arguments as they are
+# (file paths are still converted; the variable has no effect elsewhere)
+export MSYS2_ARG_CONV_EXCL="/CN="
+# repo root (this script lives in tools/).
 BASE="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$BASE/work/certs"
 mkdir -p "$OUT" "$BASE/ramdisk_overlay/emu/ca"

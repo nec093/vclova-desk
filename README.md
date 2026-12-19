@@ -6,8 +6,9 @@ Clova Desk の Android 環境を起動するための一式です。実機のク
 います。
 
 本リポジトリにはソースコードとビルド・運用スクリプトのみを収録しています。QEMU 本体、
-Android システムイメージ、実機ダンプなどは含みません。入手方法と配置は
-[docs/setup.md](docs/setup.md) を参照してください。
+Android システムイメージ、実機ダンプなどは含みません。公開されているものは取得スクリプトで
+入手でき、カーネルなどのビルド済みバイナリは GitHub のリリースで配布しています。実機ダンプ
+のみ、各自の実機から用意する必要があります。
 
 ## 構成の概要
 
@@ -52,11 +53,23 @@ vclova-desk/
 
 ## 導入の流れ
 
-1. サードパーティ製ソフトウェアと実機ダンプを配置する — [docs/setup.md](docs/setup.md)
-2. ディスクイメージ・カーネル・ramdisk をビルドする — [docs/build.md](docs/build.md) / [docs/images.md](docs/images.md)
-3. 管理 GUI (`ManagerUI.cmd`) または `run.ps1` で起動する
-4. 必要に応じて、実物のアプリでのペアリング ([docs/pairing.md](docs/pairing.md)) や
-   通信の傍受 ([docs/capture.md](docs/capture.md)) を行う
+ビルド済みバイナリを使う場合、WSL は不要です。PowerShell で次の順に実行します。
+
+```powershell
+git clone https://github.com/nec093/vclova-desk.git
+cd vclova-desk
+.\tools\fetch-runtime.ps1          # QEMU・netsimd・ビルド済みバイナリを runtime\ に取得
+#   実機ダンプ <index>.<name>.img を img\ に配置する (img\README.md)
+.\setup.ps1                         # 起動用の ramdisk とディスクイメージを生成
+.\ManagerUI.cmd                     # 管理 GUI から起動 (または .\run.ps1)
+```
+
+- 前提: Windows 版 Python 3、7-Zip (QEMU の展開に使用)
+- 取得内容と手動で配置する場合の手順は [docs/setup.md](docs/setup.md) を参照してください。
+- カーネルやネイティブライブラリを自分でビルドする場合は [docs/build.md](docs/build.md)、
+  ディスクイメージの詳細は [docs/images.md](docs/images.md) を参照してください。
+- 実物のアプリでのペアリングは [docs/pairing.md](docs/pairing.md)、通信の傍受は
+  [docs/capture.md](docs/capture.md) を参照してください。
 
 ## 手順書
 
@@ -68,6 +81,7 @@ vclova-desk/
 | [docs/pairing.md](docs/pairing.md) | Android Emulator (AVD) と実物の CLOVA アプリによるペアリング |
 | [docs/capture.md](docs/capture.md) | 端末全体の HTTPS 通信の傍受 (MITM + Frida) |
 | [docs/architecture.md](docs/architecture.md) | 実機との差分と内部構成 |
+| [docs/release.md](docs/release.md) | リリースの作成手順 (メンテナ向け) |
 | [AGENTS.md](AGENTS.md) | 開発上の決まりと注意点 |
 
 ## 制限事項
@@ -77,6 +91,12 @@ vclova-desk/
 - 無線はすべて仮想です。Bluetooth は netsimd 内の仮想機器としか通信できません。
 - Clova のクラウドサービスは終了しているため、音声認識・会話・音楽などの応答は返しません。
   ダミーサーバは初期設定を完走させるためのもので、ホーム画面の表示までを対象とします。
+
+## ライセンス
+
+本リポジトリは MIT License です ([LICENSE](LICENSE))。ただし `kernel/emu/` のファイルは Linux
+カーネルの一部または派生物であり、GPL-2.0 です。リリースで配布するビルド済みバイナリの
+ライセンスと対応ソースは、パッケージ内の `NOTICE.txt` に記載しています。
 
 ## 権利・出典
 
