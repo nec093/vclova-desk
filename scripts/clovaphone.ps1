@@ -104,8 +104,15 @@ if ($Pair) {
     # Bluetooth, so the Desk must report its own one (ai.clova.cdk.service, DevInfo.DESK_KO_CLOVA_CLIENT_ID) and not
     # the placeholder that server_ctl.sh writes for the dummy server.  The service has to be restarted to notice.
     $clientId = "80b20025d7aaf44a20f193851fe00354"
+    # the Desk asks the dummy server (127.0.0.1:8443 on the PC) for its token during the setup: it is off by default
+    if (-not (Get-NetTCPConnection -State Listen -LocalPort 8443 -ErrorAction SilentlyContinue)) {
+        Write-Warning "the dummy server (port 8443) is not running: start it in VClovaDesk.exe first, otherwise the pairing fails"
+    }
     $pref = "/data/data/ai.clova.cdk.service/shared_prefs/Server.xml"
-    [ClovaEmu.DeskShell]::Run("if grep -q emu-client $pref; then sed -i s/emu-client/$clientId/ $pref; kill `$(pidof ai.clova.cdk.service); sleep 5; fi", 40) | Out-Null
+    # sed -i makes a new file owned by root: give it back to the Clova service (uid system), as server_ctl.sh writes it,
+    # otherwise the service cannot read it and falls back to the real (discontinued) auth.clova.ai
+    $own = "chown 1000:1000 $pref; chmod 660 $pref; chcon u:object_r:system_app_data_file:s0 $pref"
+    [ClovaEmu.DeskShell]::Run("if grep -q emu-client $pref; then sed -i s/emu-client/$clientId/ $pref; $own; kill `$(pidof ai.clova.cdk.service); sleep 5; fi", 40) | Out-Null
     # The wizard fails (error 3) when the network that the app sends is already saved on the Desk: forget the current AP
     $ap = Join-Path $root "work\wifi_ap.txt"
     $ssid = if (Test-Path -LiteralPath $ap) { @(Get-Content -LiteralPath $ap -Encoding UTF8)[0] } else { "ClovaEmu" }

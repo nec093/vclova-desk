@@ -719,8 +719,8 @@ namespace ClovaEmu.Wpf
                 });
             }));
             SetPhoneState();
-            // 端末の初期設定が本物のサーバへ行かないよう、証明書があれば最初から動かしておく
-            if (shotDir == null && File.Exists(Path.Combine(work, "certs\\server.pfx"))) ToggleServer();
+            // 既定では動かさない。設定の「起動時にダミーサーバ」が ON なら最初から動かす (ペアリングに必要)
+            if (shotDir == null && Get("server", false) && File.Exists(Path.Combine(work, "certs\\server.pfx"))) ToggleServer();
         }
 
         void ClosePanels()
@@ -1024,6 +1024,7 @@ namespace ClovaEmu.Wpf
             Switch(rows, "マイク入力", "mic", false);
             Switch(rows, "Snapshot", "snapshot", false);
             Switch(rows, "起動時に傍受", "capture", true);
+            Switch(rows, "起動時にダミーサーバ", "server", false);
             WrapPanel a = F<WrapPanel>("SettingsActions");
             a.Children.Add(Btn("作業フォルダ", delegate { Folder(work); }));
             a.Children.Add(Btn("初期化", delegate { Show("WipeConfirm", true); }));
