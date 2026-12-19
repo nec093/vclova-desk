@@ -1,156 +1,95 @@
-# 前提ソフトウェアと実機ダンプの配置
+# 取得するソフトウェアと実機ダンプ
 
-本リポジトリにはソースコードとスクリプトのみを収録しています。実行とビルドには、以下の
-サードパーティ製ソフトウェアと実機由来のデータを各自で用意し、リポジトリ内の所定の場所に
-配置します。配置先はいずれもリポジトリ直下からの相対パスです。
-
-## 取得スクリプト (tools/fetch-runtime.ps1)
-
-公開されているソフトウェアは、取得スクリプトでまとめて入手できます。いずれも版を固定し、
-ダウンロード後にハッシュ値を照合します。PC へのインストールは行いません。
-
-```powershell
-.\tools\fetch-runtime.ps1                    # QEMU、netsimd、ビルド済みバイナリ
-.\tools\fetch-runtime.ps1 -Capture -Phone    # 加えて Frida (傍受) と Android システムイメージ (ペアリング検証)
-```
-
-| 対象 | 取得元 | 配置先 |
-|---|---|---|
-| QEMU for Windows 20261213 | qemu.weilnetz.de | `runtime/qemu/` |
-| netsimd (Android Emulator 37.3.10 に同梱) | dl.google.com | `runtime/netsimd/` |
-| ビルド済みバイナリ (カーネル、ネイティブライブラリ) | 本リポジトリの GitHub リリース | `runtime/` |
-| Frida 15.2.2 (`-Capture`) | github.com/frida、PyPI | `runtime/frida15/`、`runtime/frida15-venv/` |
-| Android 14 システムイメージ (`-Phone`、約 1.5 GB) | dl.google.com | `runtime/phone/sdk/…/x86_64/` |
-
-- 前提として、Windows 版 Python 3 と 7-Zip (QEMU のインストーラを展開するため) が必要です。
-- ダウンロードしたファイルは `runtime/.cache/` に保存し、再実行時は再利用します。取得済みの
-  ファイルがある場合は `-CacheDir <path>` で指定できます。
-- 一部のみ取得する場合は `-Only qemu,netsimd` のように指定します。
-- 実機ダンプ、NAVER CLOVA アプリ、Android SDK は取得の対象外です。以下の各節に従って配置して
-  ください。
-
-以降の各節は、取得スクリプトを使わずに手動で配置する場合の手順を兼ねています。
+VClovaDesk の実行に必要なサードパーティ製ソフトウェアは、リリースの zip にもリポジトリにも
+含めていません。初回セットアップの画面 (または `scripts\fetch-runtime.ps1`) が公式の配布元から
+取得し、`runtime/` に配置します。実機ダンプのみ、各自で用意します。
 
 ## 配置後のディレクトリ構成
 
 ```
-vclova-desk/
-├─ runtime/                  実行に使うサードパーティ製ソフトウェア (Git 管理外)
+VClovaDesk/                  (リリースの zip を展開した場所、またはリポジトリ)
+├─ VClovaDesk.exe
+├─ runtime/                  取得したサードパーティ製ソフトウェア (Git 管理外)
 │  ├─ qemu/                  QEMU for Windows
 │  ├─ netsimd/               netsimd.exe と DLL 群
-│  ├─ frida15/               frida-server / frida-gadget.so (arm64、傍受を使う場合)
-│  ├─ frida15-venv/          Frida 15.2.2 の Python 環境 (傍受を使う場合)
+│  ├─ frida15/               frida-server / frida-gadget.so (通信傍受を使う場合)
+│  ├─ frida15-venv/          Frida 15.2.2 の Python 環境 (通信傍受を使う場合)
 │  ├─ phone/sdk/…/x86_64/    AVD 用 Android システムイメージ (ペアリング検証を使う場合)
-│  └─ *.xapk                 NAVER CLOVA アプリ (ペアリング検証を使う場合)
-├─ img/                      実機ダンプ <index>.<name>.img (Git 管理外)
-├─ downloads/                ビルド専用のソース・ツールチェーン (Git 管理外)
-└─ images/                   setup.ps1 が生成する起動用イメージ (Git 管理外)
+│  ├─ *.xapk                 NAVER CLOVA アプリ (ペアリング検証を使う場合、手動で配置)
+│  └─ .cache/                ダウンロードしたファイル (再取得時に再利用)
+├─ img/                      実機ダンプ <index>.<name>.img (任意。別の場所でもよい)
+├─ images/                   初回セットアップが生成する起動用イメージ
+└─ work/                     実行時のログ、証明書など
 ```
 
-`runtime/` と `img/` には説明用の `README.md` のみを収録しており、中身は Git の管理対象外です。
-`runtime/phone/avd/` と `runtime/phone/apk/` は `clovaphone.ps1` が実行時に作成します。
+## 自動で取得するもの
 
-## 1. ランタイム → `runtime/`
+いずれも版を固定し、ダウンロード後に決まったハッシュ値と照合します。PC へのインストールは
+行いません (QEMU の例外は下記)。
 
-### QEMU for Windows → `runtime/qemu/`
+| 対象 | 版 | 取得元 | 配置先 | 取得する場面 |
+|---|---|---|---|---|
+| QEMU for Windows | 20261213 | qemu.weilnetz.de | `runtime/qemu/` | 常に |
+| netsimd (仮想 Bluetooth) | Android Emulator 37.3.10 に同梱 | dl.google.com | `runtime/netsimd/` | 常に |
+| ビルド済みバイナリ | 本リポジトリのリリース | github.com | `kernel/`、`ramdisk_overlay/emu/`、`images/template/` | ソースから使い、カーネルが無い場合 |
+| Android 14 システムイメージ (約 1.5 GB) | x86_64-34_r14 | dl.google.com | `runtime/phone/sdk/…/x86_64/` | 「スマートフォン」を選んだ場合 |
+| Frida | 15.2.2 | github.com/frida、PyPI | `runtime/frida15/`、`runtime/frida15-venv/` | 「通信傍受」を選んだ場合 |
 
-[https://qemu.weilnetz.de/w64/](https://qemu.weilnetz.de/w64/) の Windows 版インストーラを入手し、
-インストール後の内容一式を `runtime/qemu/` に展開します。`runtime/qemu/qemu-system-aarch64.exe`
-が存在する状態にします。
+- QEMU の配布物は NSIS 形式のインストーラです。7-Zip がインストールされていれば展開のみで
+  済みます。無い場合はインストーラを `runtime\qemu` を指定して無人で実行するため、管理者の確認が
+  1 回表示されます。
+- Frida の展開と常駐ドライバには Windows 版 Python 3 が必要です
+  ([https://www.python.org/](https://www.python.org/))。通信傍受を使わない場合は不要です。
 
-### netsimd (仮想 Bluetooth) → `runtime/netsimd/`
+コマンドで取得する場合は次のとおりです。
 
-Android SDK の Emulator パッケージに含まれる `netsimd.exe` と関連 DLL を、
-`<Android SDK>/emulator/` から `runtime/netsimd/` にコピーします。無くてもエミュレータは起動
-しますが、その場合の Bluetooth は通信相手のいない内蔵コントローラになります。
-
-### Windows 版 Python 3
-
-[https://www.python.org/](https://www.python.org/) から入手し、PC にインストールします
-(`runtime/` への配置は不要です)。`run.ps1` の音声ブリッジ・起動補助、`setup.ps1` の
-ビルドスクリプトが使用します。管理 GUI 自体には不要です。
-
-## 2. 実機ダンプ → `img/`
-
-実機 IF-S700N の全 55 パーティションを `<index>.<name>.img` という名前で `img/` に配置します
-(例: `img/22.boot.img`、`img/25.system.img`)。
-
-これらは EDL (Emergency Download Mode) / firehose による実機の読み出しで得られる想定で、本手順の
-対象外です。`setup.ps1` および `tools/build_disk.py` は `img/` を読み取り専用で参照します。
-特に `22.boot.img` (カーネルと ramdisk の元) と `25.system.img` (OS 本体) が必須です。
-
-別の場所にあるダンプを使う場合は `setup.ps1 -ImgDir <path>` で指定できます。詳細は
-[images.md](images.md) を参照してください。
-
-## 3. ビルド環境 (カーネルやネイティブライブラリを自分でビルドする場合)
-
-ビルド済みバイナリ (GitHub リリース) を使う場合、この節は不要です。ここで扱うものはビルド時
-にのみ使用し、実行時には参照しないため、`runtime/` ではなく `downloads/` に置きます。
-
-### WSL2 (Ubuntu)
-
-カーネルと ext4 フォーマット、ネイティブライブラリ、証明書の生成に使用します。以下を導入します。
-
-```
-sudo apt install git make gcc bc python3 e2fsprogs openssl meson ninja-build
+```powershell
+.\scripts\fetch-runtime.ps1                    # QEMU、netsimd (+ 必要ならビルド済みバイナリ)
+.\scripts\fetch-runtime.ps1 -Capture -Phone    # 加えて Frida と Android システムイメージ
+.\scripts\fetch-runtime.ps1 -Only qemu -CacheDir D:\downloads   # 取得済みのファイルを使う
 ```
 
-カーネルソース (clovadevice/desk) と GCC 4.9 ツールチェーンは `kernel/build.sh` が
-`~/clova-desk-emu/` へ自動で取得します。
+## 実機ダンプ
 
-### Android NDK r21e → `downloads/android-ndk-r21e-linux-x86_64.zip`
+実機 IF-S700N の全 55 パーティションを `<index>.<name>.img` の名前で 1 つのフォルダに置きます
+(例: `22.boot.img`、`25.system.img`)。初回セットアップの画面でそのフォルダを選びます。既定の
+候補は `img/` です。
 
-ソフトウェア描画 (gles)、HAL (hwc)、起動補助 (boot) のビルドに使用します。
-[https://developer.android.com/ndk/downloads](https://developer.android.com/ndk/downloads) から入手します。
-WSL 側の `~/clova-desk-emu/gles/ndk` に展開する運用です ([build.md](build.md) 参照)。
+- EDL (Emergency Download Mode) / firehose による実機の読み出しで得られる想定で、本手順の
+  対象外です。
+- 特に `22.boot.img` (カーネルと ramdisk の元) と `25.system.img` (OS 本体) が必須です。
+- ダンプは読み取り専用で参照し、変更しません。生成物は `images/` に出力します。
+- ダンプには端末固有の情報 (MAC アドレス、シリアル番号、校正値など) が含まれます。共有しない
+  でください。
 
-### AOSP 7.1.2_r36 ヘッダ・ライブラリ → `downloads/aosp-7.1.2_r36/`
+## 手動で配置する場合
 
-gles のビルドで参照します。expat、libdrm、libhardware、system/core の各ヘッダ・ライブラリです。
+取得スクリプトを使わない場合は、上の表の取得元から入手して配置先に置きます。
 
-### Mesa 19.3.5 ソース → `downloads/mesa-19.3.5.tar.xz`
+- QEMU: インストーラの内容一式を `runtime/qemu/` に置き、`runtime/qemu/qemu-system-aarch64.exe`
+  が存在する状態にします。
+- netsimd: Android SDK の `<SDK>/emulator/` から `netsimd.exe` と同梱の DLL 群を
+  `runtime/netsimd/` にコピーします。無くても起動はしますが、Bluetooth は通信相手のいない
+  内蔵コントローラになります。
+- Android システムイメージ: `x86_64-34_r14.zip` の `x86_64/` 以下を
+  `runtime/phone/sdk/system-images/android-34/google_apis/x86_64/` に展開します。
+- Frida: `frida-server-15.2.2-android-arm64.xz` と `frida-gadget-15.2.2-android-arm64.so.xz` を
+  展開し、`runtime/frida15/frida-server`、`runtime/frida15/frida-gadget.so` の名前で置きます。
+  Python 環境は `python -m venv runtime\frida15-venv` の後、
+  `runtime\frida15-venv\Scripts\pip install frida==15.2.2` で作成します。
 
-ソフトウェア GLES (softpipe) のビルドに使用します。
-[https://archive.mesa3d.org/](https://archive.mesa3d.org/) から入手します。
+## ペアリング検証に必要なもの
 
-## 4. ペアリング検証 (実物のアプリを動かす場合)
+実物の CLOVA アプリを動かす場合は、上記に加えて次を用意します ([pairing.md](pairing.md))。
 
-### Android SDK (emulator, platform-tools)
-
-[Android Studio](https://developer.android.com/studio) に同梱されます。PC にインストールし、
-`clovaphone.ps1` は `%LOCALAPPDATA%\Android\Sdk` を既定で参照します (`-Sdk` で変更可)。
-
-### Android システムイメージ → `runtime/phone/sdk/system-images/android-34/google_apis/x86_64/`
-
-Google の SDK リポジトリの `x86_64-34_r14.zip` (Android 14、Google APIs、x86_64) を展開します。
-arm64 のアプリを変換して動かせます。
-
-### NAVER CLOVA アプリ (`.xapk`) → `runtime/`
-
-`com.naver.nozzle` を含む `.xapk` を [APKPure](https://apkpure.com/) などから入手し、`runtime/`
-直下に置きます。`clovaphone.ps1` が自動で検出し、必要な分割 APK のみを無改造で導入します。
-
-## 5. 通信傍受 (任意)
-
-### Frida 15.2.2
-
-- ピン留め回避の常駐ドライバ用の Python 環境を作成します。
-
-  ```
-  python -m venv runtime/frida15-venv
-  runtime/frida15-venv/Scripts/pip install frida==15.2.2
-  ```
-
-- ゲストに同梱する `frida-server` / `frida-gadget` (arm64) を
-  [https://github.com/frida/frida/releases](https://github.com/frida/frida/releases) から入手し、
-  `.xz` を展開して `runtime/frida15/frida-server`、`runtime/frida15/frida-gadget.so` の名前で
-  置きます。`setup.ps1` が ramdisk に取り込みます。
+- Android SDK (emulator, platform-tools): [Android Studio](https://developer.android.com/studio)
+  に同梱されます。`scripts\clovaphone.ps1` は `%LOCALAPPDATA%\Android\Sdk` を既定で参照します。
+- NAVER CLOVA アプリ: `com.naver.nozzle` を含む `.xapk` を入手し、`runtime/` に置きます。
+  `scripts\clovaphone.ps1` が検出し、必要な分割 APK のみを無改造で導入します。
 
 ## 配置の確認
 
-主要なランタイムが揃っているかは、次で確認できます。`-All` を付けるとビルド・ペアリング・
-傍受の前提も確認します。
-
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\check-deps.ps1 -All
+.\scripts\check-deps.ps1         # 起動に必要なもの
+.\scripts\check-deps.ps1 -All    # ペアリング・傍受・ソースからのビルドに必要なものも
 ```

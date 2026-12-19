@@ -1,64 +1,52 @@
-# boot.img と eMMC ディスクイメージの作り方
+# 起動用の ramdisk と eMMC ディスクイメージ
 
-エミュレータは 2 つのイメージを使用します。いずれもリポジトリには含めず、実機ダンプから生成
-します。
+エミュレータは実機ダンプから生成した 2 つのイメージで起動します。いずれも配布物には含めず、
+初回セットアップ (VClovaDesk.exe の画面、または `scripts\setup.ps1`) が各自の PC で生成します。
 
 | 生成物 | 内容 | 生成元 |
 |---|---|---|
-| `images/ramdisk-emu.cpio.gz` | 起動時の ramdisk | `img/22.boot.img` + `ramdisk_overlay/` + `wlan.ko` |
-| `images/emmc.img` | 55 パーティションを持つ GPT ディスク | `img/*.img` (cache / userdata は新規確保) |
+| `images/ramdisk-emu.cpio.gz` | 起動時の ramdisk | ダンプの `22.boot.img` + `ramdisk_overlay/` + `kernel/wlan.ko` |
+| `images/emmc.img` | 55 パーティションを持つ GPT ディスク | ダンプの `*.img` (cache / userdata は新規確保) |
 
-## 実機ダンプの配置
+カーネル (`kernel/Image`) はダンプのものではなく、公開ソースを QEMU 向けに構成して再ビルド
+したものを使います ([build.md](build.md))。
 
-実機 IF-S700N の各パーティションを `<index>.<name>.img` の名前で、リポジトリ内の `img/`
-に置きます。
+## 生成の流れ
 
-```
-img/
-├─ 0.modem.img
-├─ 22.boot.img        ← カーネルと ramdisk の元 (必須)
-├─ 25.system.img      ← OS 本体。無改造で使用 (必須)
-├─ ...                   (全 55 パーティション)
-└─ 53.backup2.img
-```
+処理は `src/manager/setup.cs` にあります。
 
-これらは EDL / firehose による実機の読み出しで得られる想定で、本手順の対象外です。`img/` は
-読み取り専用で参照します。別の場所にあるダンプは `setup.ps1 -ImgDir <path>` および
-`tools/build_disk.py --img <path>` で指定できます。
+1. **boot.img の展開** (`BootImage`): `22.boot.img` を kernel / ramdisk / dtb に分け、`work/boot/`
+   に出力します。Qualcomm 独自の `UNCOMPRESSED_IMG` ラッパと末尾の DTB を取り除きます。
+2. **証明書** (`Certs`): ダミーサーバと通信傍受に使う CA とサーバ証明書を `work/certs/` に作り、
+   CA を Android の信頼ストアの形式で `ramdisk_overlay/emu/ca/` に置きます。初回のみ作成し、
+   以降は再利用します。
+3. **ramdisk の再構築** (`Ramdisk`): 元の ramdisk を展開せずにメモリ上で書き換えます。
+   - system の dm-verity と userdata の強制暗号化を解除
+   - `ro.debuggable=1`、adbd の TCP 待ち受け、HAL の default 実装への固定
+   - 純正 adbd の USB 設定トリガを削除し、`init.emu.rc` を読み込ませる
+   - `ramdisk_overlay/` 以下と `wlan.ko` (取得済みなら frida-server / gadget も) を追加
+4. **ディスクの組み立て** (`GptDisk`): 各パーティションのダンプを実機と同じ名前で GPT に並べ、
+   1 本の virtio-blk ディスクとして見せます。Android の init は
+   `/dev/block/bootdevice/by-name/<name>` でパーティションを探すため、fstab や init スクリプトを
+   ほぼ無改造で使用できます。
+   - 出力は NTFS のスパースファイルです。0 の領域は実ディスクを消費しません (見かけ 12 GB)。
+   - 配置は `images/emmc.img.json` に書き出します。
+5. **cache / userdata の初期化** (`FsImage`): 空の ext4 (`images/template/*.fsimg`) を書き込みます。
+   テンプレートは既定のサイズ (cache 256 MiB、userdata 8192 MiB) 用で、リリースに同梱しています。
+   別のサイズを指定した場合は、WSL の `mke2fs` で初期化します (`tools/format_data.py`)。
 
-## 生成
+ディスクが既にある場合は作り直しません (userdata を保つため)。ramdisk は毎回作り直します。
 
-通常は `setup.ps1` が両方を生成します ([build.md](build.md))。個別に実行する場合は以下です。
-
-### ramdisk
-
-```powershell
-python tools\unpack_bootimg.py img\22.boot.img work\boot
-python tools\make_ramdisk.py work\boot\ramdisk.cpio.gz ramdisk_overlay images\ramdisk-emu.cpio.gz emu/wlan.ko=kernel\wlan.ko
-```
-
-`make_ramdisk.py` は元の ramdisk を展開せずにメモリ上で書き換えます。主な変更点は、system の
-dm-verity と userdata の強制暗号化の解除、`ro.debuggable=1` と adbd の TCP 待ち受け、HAL の
-default 実装への固定、`init.emu.rc` の読み込み、`ramdisk_overlay/` 以下の追加です。
-
-### ディスクイメージ
+## コマンドで実行する場合
 
 ```powershell
-python tools\build_disk.py --img img --out images\emmc.img --cache-mb 256 --userdata-mb 8192
-wsl python3 tools/format_data.py /mnt/c/.../images/emmc.img
+.\scripts\setup.ps1 -ImgDir D:\dump                       # 既定は img\
+.\scripts\setup.ps1 -RebuildDisk                          # ディスクを作り直す (userdata が初期化される)
+.\scripts\setup.ps1 -RebuildDisk -UserdataMB 4096         # 別のサイズ (WSL が必要)
 ```
-
-`build_disk.py` は各パーティションダンプを実機と同じ名前で GPT に並べ、1 本の virtio-blk ディスク
-として見せます。Android の init は `/dev/block/bootdevice/by-name/<name>` でパーティションを探す
-ため、fstab や init スクリプトをほぼ無改造で使用できます。
-
-- 出力は NTFS のスパースファイルです。0 の領域は実ディスクを消費しません。
-- ダンプに無い cache / userdata は空領域として確保し、`format_data.py` が WSL で ext4 に
-  フォーマットします。
-- userdata は空 (工場出荷状態) から始まります。
 
 ## 工場出荷状態に戻す
 
-`run.ps1 -Wipe data` または管理 GUI の「初期化」で、その起動時に userdata と cache を消去します。
-`-Wipe full` は ART のコンパイル結果 (`/data/dalvik-cache`) も消すため、次回起動が大幅に長く
-なります。`setup.ps1 -RebuildDisk` はディスク自体を作り直すため、同様に userdata が初期化されます。
+管理画面の「初期化」または `scripts\run.ps1 -Wipe data` で、その起動時に userdata と cache を
+消去します。`-Wipe full` は ART のコンパイル結果 (`/data/dalvik-cache`) も消すため、次回の起動が
+大幅に長くなります。`-RebuildDisk` はディスク自体を作り直すため、同様に userdata が初期化されます。

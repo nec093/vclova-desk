@@ -17,7 +17,7 @@ param(
     [string]$Sdk = ""               # default: ANDROID_HOME, else %LOCALAPPDATA%\Android\Sdk
 )
 $ErrorActionPreference = "Stop"
-$root = $PSScriptRoot
+$root = Split-Path -Parent $PSScriptRoot
 $package = "com.naver.nozzle"
 $serial = "emulator-$Port"
 
@@ -99,7 +99,7 @@ if (-not (Test-Phone)) {
 if ($Pair) {
     $src = [System.IO.File]::ReadAllText((Join-Path $root "src\manager\core.cs"), [System.Text.Encoding]::UTF8)
     $src += "`nnamespace ClovaEmu { public static class DeskShell { public static string Run(string c, int t) { return Emu.SerialRun(c, t); } } }"
-    Add-Type -TypeDefinition $src -Language CSharp -ReferencedAssemblies System.Web.Extensions, System.Numerics, System.Security
+    Add-Type -TypeDefinition $src -Language CSharp -ReferencedAssemblies System.Web.Extensions, System.Numerics, System.Security, System.IO.Compression
     # The app asks NAVER for the authorization code in the name of the client id that the Desk reports over
     # Bluetooth, so the Desk must report its own one (ai.clova.cdk.service, DevInfo.DESK_KO_CLOVA_CLIENT_ID) and not
     # the placeholder that server_ctl.sh writes for the dummy server.  The service has to be restarted to notice.

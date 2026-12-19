@@ -1,17 +1,18 @@
 # 実物の CLOVA アプリによるペアリング (Android Emulator 連携)
 
-`clovaphone.ps1` は、Android Emulator の仮想スマートフォン (AVD) を Clova Desk と同じ netsimd に
+`scripts\clovaphone.ps1` は、Android Emulator の仮想スマートフォン (AVD) を Clova Desk と同じ netsimd に
 つなぎ、本物の NAVER CLOVA アプリ (`com.naver.nozzle`) を無改造で導入して、実機と同じ手順で
 Clova Desk の初期設定を進めます。
 
 初期設定は BLE と Classic Bluetooth を使うスマートフォンアプリとの連携で進む方式です。本リポジトリ
-同梱のダミーサーバ (`manager.ps1 -Server`、管理 GUI では自動起動) を併用します。
+同梱のダミーサーバ (`VClovaDesk.exe --server`、管理画面では自動起動) を併用します。
 
 ## 前提
 
 - Clova Desk が起動していること (Bluetooth は netsim、Wi-Fi は ON)。
 - Android SDK (emulator, platform-tools)、システムイメージ、`.xapk` が配置済みであること
-  ([setup.md](setup.md) の 4)。
+  ([setup.md](setup.md) の「ペアリング検証に必要なもの」)。システムイメージは初回セットアップで
+  「スマートフォン」を選ぶと取得します。
 
 ## 手順
 
@@ -19,7 +20,7 @@ Clova Desk の初期設定を進めます。
 2. 仮想スマートフォンを起動し、Desk をペアリング待ちにします。
 
    ```powershell
-   .\clovaphone.ps1 -Pair
+   .\scripts\clovaphone.ps1 -Pair
    ```
 
    初回はシステムイメージの起動とアプリの導入を行います。`-Pair` は Desk をペアリング待ち

@@ -21,6 +21,13 @@ namespace ClovaEmu.Wpf
 
     public static class UiProgram
     {
+        /// <summary>画面の配置。VClovaDesk.exe は埋め込んだもの、ui.ps1 から開いたときは src\manager\ui.xaml。</summary>
+        static Stream UiXaml(string root)
+        {
+            Stream s = typeof(UiProgram).Assembly.GetManifestResourceStream("ui.xaml");
+            return s ?? File.OpenRead(Path.Combine(root, "src\\manager\\ui.xaml"));
+        }
+
         /// <param name="shotDir">null 以外なら、各状態の画像をそのフォルダに保存して終わる (表示の確認用)。</param>
         public static void Run(string root, string shotDir)
         {
@@ -31,7 +38,7 @@ namespace ClovaEmu.Wpf
             };
             Application app = new Application();
             Window w;
-            using (FileStream f = File.OpenRead(Path.Combine(root, "ui.xaml"))) w = (Window)XamlReader.Load(f);
+            using (Stream f = UiXaml(root)) w = (Window)XamlReader.Load(f);
             new Ui(root, w, shotDir);
             app.Run(w);
         }
@@ -459,7 +466,7 @@ namespace ClovaEmu.Wpf
             failure = null;
             string q = "\"";
             StringBuilder a = new StringBuilder();
-            a.Append("powershell.exe -NoProfile -ExecutionPolicy Bypass -File ").Append(q).Append(Path.Combine(root, "run.ps1")).Append(q);
+            a.Append("powershell.exe -NoProfile -ExecutionPolicy Bypass -File ").Append(q).Append(Path.Combine(root, "scripts\\run.ps1")).Append(q);
             a.Append(" -SerialLog ").Append(q).Append(serialLog).Append(q);
             a.Append(" -SerialTcpPort ").Append(Emu.SerialPort).Append(" -QmpPort ").Append(Emu.QmpPort);
             a.Append(" -AudioPort ").Append(Emu.AudioPort).Append(" -AdbPort ").Append(Emu.AdbPort).Append(" -NoLogWindow");
@@ -891,6 +898,7 @@ namespace ClovaEmu.Wpf
             shot("log-menu", delegate
             {
                 menu = new ContextMenu();
+                if (log.Current == null) return;        // ログが 1 行も無い環境 (配布直後など)
                 LogMenu(log.Current, menu);
                 menu.Resources = win.Resources;
                 menu.PlacementTarget = log;

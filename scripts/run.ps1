@@ -14,7 +14,7 @@
   - Screen : QEMU window (ramfb, 1024x600); -Display vnc shows it inside the new manager instead
   - Touch  : left click / drag in the window (right click = BACK, middle = HOME)
   - Serial : this terminal (root shell). Ctrl+A then X quits QEMU.
-  - Audio  : played on the default Windows output device (tools\audio_bridge.py).
+  - Audio  : played on the default Windows output device (VClovaDesk.exe --audio-bridge).
              -Mic also feeds the default recording device to the guest microphone.
   - Logcat : written live to work\logcat.log and shown in a separate window
              (tools\logview.ps1; -NoLogWindow to disable)
@@ -28,11 +28,11 @@
              (https://10.0.3.2:8443/ = the PC's port 8443); see -DummyServerUrl.
   - Network: Android's traffic is captured to work\net.pcap (Wireshark, or the manager's
              network log tab)
-  - GUI    : ManagerUI.cmd (live screen, start / stop, switches, logs, root shell)
+  - GUI    : VClovaDesk.exe (live screen, start / stop, switches, logs, root shell)
 
 .EXAMPLE
-  .\run.ps1
-  .\run.ps1 -Headless -SerialLog work\serial.log
+  .\scripts\run.ps1
+  .\scripts\run.ps1 -Headless -SerialLog work\serial.log
 #>
 param(
     [int]$Cpus = 4,                 # the real MSM8953 has 8, but 4 boot twice as fast: every TLB flush stops all virtual CPUs
@@ -41,7 +41,7 @@ param(
     [switch]$Headless,              # no window (serial / manager only)
     [ValidateSet("window", "vnc")]
     [string]$Display = "window",    # window: QEMU's own window; vnc: no window, the screen is served on
-                                    # 127.0.0.1:$VncPort for ManagerUI.cmd
+                                    # 127.0.0.1:$VncPort for VClovaDesk.exe
     [int]$VncPort = 5957,           # 5900 or higher
     [string]$SerialLog = "",        # write serial output to this file (for background runs)
     [int]$SerialTcpPort = 0,        # with -SerialLog: also expose the serial console on 127.0.0.1:<port>
@@ -77,7 +77,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$root = $PSScriptRoot
+$root = Split-Path -Parent $PSScriptRoot
 $qemu = Join-Path $root "runtime\qemu\qemu-system-aarch64.exe"
 $kernel = Join-Path $root "kernel\Image"
 $ramdisk = Join-Path $root "images\ramdisk-emu.cpio.gz"
@@ -270,18 +270,19 @@ else { $qargs += @("-serial", "mon:stdio") }
 
 if ($QmpPort) { $qargs += @("-qmp", "tcp:127.0.0.1:$QmpPort,server=on,wait=off") }
 
-$py = Get-Command pythonw.exe, python.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+# Audio bridge and the SDL start helper are part of VClovaDesk.exe (scripts\build.ps1)
+$exe = Join-Path $root "VClovaDesk.exe"
+if (-not (Test-Path -LiteralPath $exe)) { $exe = $null }
 
 # SDL window: QEMU can deadlock (window "not responding", boot stops at "virtio_input ... touch
 # mode enabled") when the guest activates the tablet while the mouse is inside the focused
-# window.  Start paused (-S); tools\qemu_kick.py activates the pointer through QMP, where it is
-# safe, and then lets the guest run.  Details in that script.
-if ($window -and $QmpPort -and $py) {
+# window.  Start paused (-S); VClovaDesk.exe --qemu-kick activates the pointer through QMP, where it is
+# safe, and then lets the guest run.  Details in src\manager\audio.cs (QemuKick).
+if ($window -and $QmpPort -and $exe) {
     $qargs += "-S"
-    Start-Process -FilePath $py.Source -WindowStyle Hidden -ArgumentList @("-I", "`"$(Join-Path $root 'tools\qemu_kick.py')`"",
-        "--port", "$QmpPort", "--log", "`"$(Join-Path $root 'work\qemu_kick.log')`"")
+    Start-Process -FilePath $exe -ArgumentList @("--qemu-kick", "--port", "$QmpPort", "--log", "`"$(Join-Path $root 'work\qemu_kick.log')`"")
 }
-elseif ($window) { Write-Warning "no QMP port or no python: the window may freeze at boot if the mouse is over it (see tools\qemu_kick.py)" }
+elseif ($window) { Write-Warning "no QMP port or no VClovaDesk.exe: the window may freeze at boot if the mouse is over it (src\manager\audio.cs)" }
 
 $qargs += $ExtraQemuArgs
 
@@ -296,12 +297,11 @@ if (-not $NoLogWindow) {
 }
 
 if (-not $NoAudio) {
-    if ($py) {
-        $bridge = @("-I", "`"$(Join-Path $root 'tools\audio_bridge.py')`"", "--port", "$AudioPort", "--parent-pid", "$PID",
-            "--log", "`"$(Join-Path $root 'work\audio_bridge.log')`"")
+    if ($exe) {
+        $bridge = @("--audio-bridge", "--port", "$AudioPort", "--parent-pid", "$PID", "--log", "`"$(Join-Path $root 'work\audio_bridge.log')`"")
         if ($Mic) { $bridge += "--mic" }
-        Start-Process -FilePath $py.Source -ArgumentList $bridge -WindowStyle Hidden
-    } else { Write-Warning "python not found: no audio (tools\audio_bridge.py needs Python 3)" }
+        Start-Process -FilePath $exe -ArgumentList $bridge
+    } else { Write-Warning "VClovaDesk.exe not found: no audio (build it with scripts\build.ps1)" }
 }
 
 Write-Host "QEMU: $qemu"

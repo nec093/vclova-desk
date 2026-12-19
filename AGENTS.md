@@ -4,78 +4,85 @@
 
 ## 全体像
 
-LINE Clova Desk (IF-S700N) を Windows 上の QEMU でエミュレートする一式です。実行は Windows、
-ビルドは WSL (Ubuntu) で行います。構成の詳細は [README.md](README.md) と
+LINE Clova Desk (IF-S700N) を Windows 上の QEMU でエミュレートする一式です。利用者が使うのは
+`VClovaDesk.exe` 1 つで、管理画面・初回セットアップ・ランタイムの取得・音声ブリッジを含みます。
+実行は Windows のみで、Python と WSL は不要です。WSL はカーネルとネイティブライブラリの
+ビルドにのみ使います。構成の詳細は [README.md](README.md) と
 [docs/architecture.md](docs/architecture.md) を参照してください。
 
 ## リポジトリに含めないもの
 
 次は `.gitignore` 済みです。コミットしないでください。
 
-- サードパーティ製ソフトウェア (`runtime/` 配下一式、ビルド用の `downloads/`、`*.xapk`)。入手先と配置は [docs/setup.md](docs/setup.md)。
-- 実機ダンプ (`img/` 配下) と、そこから生成するイメージ (`images/`)。
-- ビルド済みパッケージ (`dist/`)。GitHub リリースの添付ファイルとして配布します
-  ([docs/release.md](docs/release.md))。
-  `runtime/` と `img/` は `README.md` のみを管理対象とし、他は `.gitignore` で除外しています。
-- ビルド生成物 (`kernel/Image`、`kernel/wlan.ko`、`ramdisk_overlay/emu/{bin,gles,ca}`、
-  `ramdisk_overlay/emu/hwcomposer.so` など)。各 `build.sh` / `setup.ps1` で再生成します。
-- 実行時の作業ディレクトリ・ログ・鍵・機密 (`work/`、`secrets/`、`*.log`、`*.key`、`*.pfx`)。
-  認可コード・トークン・CA 秘密鍵が含まれます。コミットしないでください。
+- サードパーティ製ソフトウェア (`runtime/` 配下、ビルド用の `downloads/`、`*.xapk`)。
+  `runtime/` と `img/` は `README.md` のみを管理対象とします。
+- 実機ダンプ (`img/` 配下) と、そこから生成するイメージ (`images/`)。ダンプには端末固有の
+  情報が含まれます。
+- ビルド生成物 (`VClovaDesk.exe`、`dist/`、`kernel/Image`、`kernel/wlan.ko`、
+  `ramdisk_overlay/emu/{bin,gles}`、`ramdisk_overlay/emu/hwcomposer.so` など)。
+- 実行時の作業ディレクトリ・ログ・証明書・機密 (`work/`、`secrets/`、`ramdisk_overlay/emu/ca/`、
+  `*.log`、`*.key`、`*.pfx`)。認可コード・トークン・CA 秘密鍵が含まれます。
 
 ## ディレクトリと役割
 
 | パス | 役割 |
 |---|---|
-| `run.ps1` `setup.ps1` `clovaphone.ps1` `manager.ps1` `ManagerUI.cmd` | Windows 側の入口 |
-| `src/manager/` | 管理 GUI (C# + XAML)。`ui.ps1` が実行時にコンパイル |
+| `src/manager/` | VClovaDesk.exe の C# ソース。`sources.txt` の順に 1 つにつなげてコンパイル |
+| `scripts/` | PowerShell の入口。`build.ps1` 以外は VClovaDesk.exe を呼ぶか QEMU を起動する |
 | `kernel/` | カーネルのビルドと QEMU 向けドライバ・パッチ |
 | `ramdisk_overlay/` | ramdisk に追加する init スクリプト・制御スクリプト |
 | `gles/` `hwc/` `boot/` | ネイティブコード (WSL + NDK でビルド) |
-| `tools/` | ビルド・運用・調査の補助スクリプト |
+| `tools/` | 開発・調査用の補助スクリプト。`logview.ps1`、`frida15_gate.py`、`frida_bypass.js` は実行時にも使う |
 | `docs/` | 手順書 |
 
 ## パスに関する前提
 
-- Windows 側のスクリプト (`run.ps1`、`setup.ps1`、`clovaphone.ps1`、`manager.ps1`) はリポジトリ
-  直下に置き、`$PSScriptRoot` をリポジトリルートとして扱います。移動する場合はルート参照を見直して
-  ください。
-- 管理 GUI はリポジトリルートを基準に `run.ps1`・`tools/`・`work/` などを参照します。`ui.ps1` は
-  リポジトリルートを GUI に渡します。
+- リポジトリルート (リリースの zip では `VClovaDesk\`) は `VClovaDesk.exe` の置き場所です。exe は
+  自分の場所を、`scripts\*.ps1` は `$PSScriptRoot` の 1 つ上をルートとして扱います。
+- 管理画面は `scripts\run.ps1` を起動して QEMU を動かします。`run.ps1` は音声ブリッジと起動補助に
+  ルートの `VClovaDesk.exe` を使います。
 - ネイティブビルド (`gles/`、`hwc/`、`boot/`) の各 `build.sh` は「スクリプトの 1 階層上がリポジトリ
   ルート」を前提にしています (`$HERE/..`)。これらのディレクトリは階層を変えないでください。
 
 ## コーディング上の決まり
 
 - `.ps1` / `.cmd` は ASCII のみ (Windows PowerShell 5.1 は BOM のない UTF-8 を ANSI として読むため)。
-- `.cs` / `.xaml` は UTF-8 (日本語可。`ui.ps1` / `manager.ps1` が UTF-8 として読み込む)。
-- `.ps1` / `.cmd` / `.cs` / `.xaml` の改行は CRLF (`.gitattributes` で指定)。
-- `.sh` / `.py` / `.c` / `.h` / `init.*.rc` は改行 LF (ゲストと WSL で実行するため。`.gitattributes`
-  で固定)。
-- 管理 GUI (`src/manager/`) に Python を使わないでください。補助ツールは Python 可。
-- 管理 GUI のラベルは簡潔にし、カッコ書きの補足は付けません。
+- `.cs` / `.xaml` は UTF-8 (日本語可。`scripts\build.ps1` は `-codepage:65001`、`ui.ps1` は UTF-8 で読む)。
+- C# は C# 5 までの構文で書きます (Windows 標準の `csc.exe` と PowerShell 5.1 の `Add-Type` のため)。
+  文字列補間、`?.`、式形式のメンバーなどは使えません。
+- .cs を追加したら `src/manager/sources.txt` に加えます。using は `core.cs` にまとめます。
+- `.ps1` / `.cmd` / `.cs` / `.xaml` の改行は CRLF、`.sh` / `.py` / `.c` / `.h` / `init.*.rc` は LF
+  (`.gitattributes` で固定)。
+- 利用者が使う機能 (管理画面、初回セットアップ、取得、音声) に Python を使わないでください。
+  Python は通信傍受 (Frida) と開発用の補助ツールに限ります。
+- 管理画面のラベルは簡潔にし、カッコ書きの補足は付けません。
 
 ## ビルドと確認
 
-- 管理 GUI のコンパイル確認: `powershell -File src\manager\ui.ps1 -Check` (`ok` を出力)。
-- CLI のコンパイル確認: `powershell -File manager.ps1 -Check`。
-- イメージ・カーネル・ramdisk: `powershell -File setup.ps1` ([docs/build.md](docs/build.md))。
-- ネイティブ: `gles/`、`hwc/`、`boot/` の各 `build.sh` (WSL)。
-- 前提ソフトウェアの配置確認: `powershell -File tools\check-deps.ps1 -All`。
+- exe のビルド: `powershell -File scripts\build.ps1`。
+- コンパイルのみの確認: `powershell -File src\manager\ui.ps1 -Check` (`ok` を出力)。
+- 管理画面の表示確認: `VClovaDesk.exe --shot <dir>` (各状態の画像)、`--setup-shot <png>`
+  (初回セットアップの画面)。どちらも操作は行いません。
+- 初回セットアップ: `powershell -File scripts\setup.ps1` ([docs/images.md](docs/images.md))。
+- カーネルとネイティブ: [docs/build.md](docs/build.md) (WSL)。
+- 配置の確認: `powershell -File scripts\check-deps.ps1 -All`。
 
 ## リリースと版の固定
 
-- サードパーティ製ソフトウェアの版とハッシュ値は `tools/fetch-runtime.ps1` の先頭に固定しています。
+- サードパーティ製ソフトウェアの版とハッシュ値は `src/manager/fetch.cs` の先頭に固定しています。
   版を上げるときは URL とハッシュ値を同時に更新し、取得から起動までを確認してください。
-- カーネルの上流ソースは `kernel/build.sh` の `DESK_COMMIT` に固定しています。ビルド済み
-  カーネルの対応ソースとなるため、変更した場合は次のリリースで必ずパッケージを作り直します。
-- ビルド済みパッケージは `tools/package-release.ps1` で作成します ([docs/release.md](docs/release.md))。
-  パッケージに実機ダンプ由来のファイルを含めないでください。
+- カーネルの上流ソースは `kernel/build.sh` の `DESK_COMMIT` に固定しています。配布するカーネルの
+  対応ソースとなるため、変更した場合は次のリリースで必ずパッケージを作り直します。
+- リリースの zip は `scripts\package-release.ps1` で作成します ([docs/release.md](docs/release.md))。
+  版は `src/manager/app.cs` の `Version` です。実機ダンプ由来のファイルと証明書を含めないでください。
 - ライセンスは MIT ([LICENSE](LICENSE))。`kernel/emu/` のみ GPL-2.0 です。
 
 ## 実行中のエミュレータに触れる操作
 
-- シリアルコンソール (ポート 4556) は 1 本の root シェルを共有します。長時間占有すると管理 GUI の
+- シリアルコンソール (ポート 4556) は 1 本の root シェルを共有します。長時間占有すると管理画面の
   操作を待たせます。確認コマンドは短時間で終えてください。
 - ディスクやカーネル、ramdisk の差し替え、`run.ps1` の再起動、QMP の quit は、動作中のゲストを
   止めます。実行中に行う場合は影響を確認してください。
+- 試験で QEMU やサーバを別に起動する場合は、使用中のポート (4556-4559、5555、6402、7681、8443、
+  9080、9443、27042) を避けてください。
 - `img/` と `kernel/` は極力そのまま使い、差分は ramdisk の bind マウントで行う方針です。

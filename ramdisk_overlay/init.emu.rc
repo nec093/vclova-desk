@@ -1,5 +1,5 @@
 # Clova Desk (IF-S700N) emulator additions for QEMU "virt".
-# Imported from /init.rc (see tools/make_ramdisk.py).  The system partition is
+# Imported from /init.rc (see src/manager/setup.cs, Ramdisk).  The system partition is
 # never modified; everything hardware specific is neutralised from here.
 
 on post-fs
@@ -39,7 +39,7 @@ service logcat-emu /system/bin/logcat -v threadtime -b main -b system -b crash -
     disabled
 
 # Audio relay between the emusnd card and the host (virtio-serial ports named
-# emu.audio.out / emu.audio.in, see run.ps1 and tools/audio_bridge.py).
+# emu.audio.out / emu.audio.in, see scripts/run.ps1 and src/manager/audio.cs).
 on property:emu.audio=1
     start emusnd-out
     start emusnd-in

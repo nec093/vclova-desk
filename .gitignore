@@ -9,7 +9,8 @@
 !/img/README.md
 /images/
 
-# ビルド済みパッケージ (tools/package-release.ps1、GitHub リリースに添付する)
+# ビルド生成物: VClovaDesk.exe (scripts/build.ps1) とリリースのパッケージ (scripts/package-release.ps1)
+/VClovaDesk.exe
 /dist/
 
 # ビルド生成物 (setup.ps1 / 各 build.sh で再生成する)

@@ -149,7 +149,7 @@ if [ -c /dev/emusnd_out ] && [ -f /system/lib/hw/audio.usb.default.so ]; then
 fi
 
 # --- private CA for the dummy Clova servers ----------------------------------------
-# /emu/ca/<hash>.0 (made by tools/make_certs.sh) is added to the system trust store: an overlayfs on
+# /emu/ca/<hash>.0 (made by the first-run setup, src/manager/setup.cs) is added to the system trust store: an overlayfs on
 # /system/etc/security/cacerts, so the partition itself stays untouched.
 CA=/system/etc/security/cacerts
 if [ -d $CA ] && ls /emu/ca/*.0 > /dev/null 2>&1; then

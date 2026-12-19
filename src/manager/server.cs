@@ -2,7 +2,7 @@
 //
 // Clova の初期設定では、デバイスが認可コードを持って認可サーバへ GET /token を投げ、アクセストークンをもらう。
 // 本物のサーバは終了しているので、同じ形で答える HTTPS サーバを PC に立てる。
-// 仮想 Wi-Fi の中からは PC は 10.0.3.2 に見える。TLS の証明書は tools\make_certs.sh が作る (CA は端末の信頼ストアに入れる)。
+// 仮想 Wi-Fi の中からは PC は 10.0.3.2 に見える。TLS の証明書は初回セットアップ (setup.cs の Certs) が作る (CA は端末の信頼ストアに入れる)。
 //
 // ui.ps1 / manager.ps1 が他の .cs と一緒にコンパイルする。using は core.cs のものを使う。
 namespace ClovaEmu

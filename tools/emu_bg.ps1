@@ -32,7 +32,7 @@ switch ($Action) {
         if (@(Get-EmuQemu).Count) { throw "already running (use stop first)" }
         $log = Join-Path $work "serial.log"
         Remove-Item $log -ErrorAction SilentlyContinue
-        $a = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$root\run.ps1`"", "-SerialLog", "`"$log`"", "-SerialTcpPort", "4556", "-QmpPort", "4557", "-NoLogWindow")
+        $a = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$root\scripts\run.ps1`"", "-SerialLog", "`"$log`"", "-SerialTcpPort", "4556", "-QmpPort", "4557", "-NoLogWindow")
         if (-not $Gui) { $a += "-Headless" }
         if ($Rest) { $a += $Rest }
         $p = Start-Process -FilePath powershell.exe -ArgumentList $a -WindowStyle Hidden -PassThru `

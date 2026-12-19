@@ -10,8 +10,8 @@ Android 7.1.2 に最初から入っているソフトウェアレンダラ (`/sy
 Mesa を使うときは不要になり実行されません)。
 
 ```powershell
-.\run.ps1                 # 既定は Mesa (-Gles mesa)
-.\run.ps1 -Gles stock     # Mesa を使わず、元の GLES 1.x の libagl のみ (WebView の中身は白いまま)
+.\scripts\run.ps1                 # 既定は Mesa (-Gles mesa)
+.\scripts\run.ps1 -Gles stock     # Mesa を使わず、元の GLES 1.x の libagl のみ (WebView の中身は白いまま)
 ```
 
 ## しくみ

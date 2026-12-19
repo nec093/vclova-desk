@@ -581,7 +581,12 @@ namespace ClovaEmu.Wpf
                 {
                     if (on)
                     {
-                        if (!Listening(9443)) Hidden("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(root, "manager.ps1") + "\" -Mitm");
+                        if (!Listening(9443))
+                        {
+                            string exe = AppMain.SelfExe(root);
+                            if (exe == null) throw new Exception("VClovaDesk.exe がありません (scripts\\build.ps1 で作成)");
+                            Hidden(exe, "--mitm");
+                        }
                         Emu.SerialRun("sh /emu/mitm_ctl.sh off", 45);       // 常駐を入れ替える間は転送しない
                         StopGate();                 // 前回の端末につながったままの常駐は使えない
                         string gateLog = Path.Combine(work, "frida_gate.log");
@@ -946,7 +951,7 @@ namespace ClovaEmu.Wpf
                 return;
             }
             string pfx = Path.Combine(work, "certs\\server.pfx");
-            if (!File.Exists(pfx)) { PhoneLog("証明書がありません。WSL で tools\\make_certs.sh を実行してください"); return; }
+            if (!File.Exists(pfx)) { PhoneLog("証明書がありません。初回セットアップをやり直すか、VClovaDesk.exe --certs で作成してください"); return; }
             try
             {
                 DummyServer s = new DummyServer(pfx, "emu", DummyServer.DefaultPort);

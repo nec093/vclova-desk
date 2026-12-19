@@ -1,0 +1,15 @@
+# VClovaDesk.exe / ui.ps1 compile these files in this order, joined into one source.
+# core.cs comes first: it holds the using lines for all of them (C# 5).
+core.cs
+phone.cs
+clovasetup.cs
+server.cs
+mitm.cs
+setup.cs
+fetch.cs
+audio.cs
+ui.cs
+ui_panels.cs
+ui_log.cs
+setupwin.cs
+app.cs

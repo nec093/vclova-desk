@@ -3,16 +3,22 @@
 ダミーサーバ宛て以外も含め、端末が送受信する HTTPS を復号して記録できます。透過型 MITM プロキシ
 と、証明書ピン留めを回避する Frida を組み合わせます。
 
+## 準備
+
+初回セットアップの画面で「通信傍受」を選ぶと、Frida 15.2.2 (端末側の frida-server / gadget と、
+PC 側の Python 環境) を取得します。Windows 版 Python 3 が必要です。CA とサーバ証明書は初回
+セットアップが作成し、CA を端末の信頼ストアに入れます。
+
 ## 有効化
 
 管理 GUI を使う場合、端末の起動が済むと自動で有効になります (設定「起動時に傍受」、既定は ON)。
 手動で切り替えるときは「ログ」→「Frida」の「傍受を開始 / 停止」を使用します。
 
-`run.ps1` を単体で使う場合は、以下を順に実行します。順序が重要です (下記参照)。
+`scripts\run.ps1` を単体で使う場合は、以下を順に実行します。順序が重要です (下記参照)。
 
 ```
 # PC 側 (別ターミナルで常駐)
-powershell -File manager.ps1 -Mitm
+VClovaDesk.exe --mitm
 runtime\frida15-venv\Scripts\python.exe -I tools\frida15_gate.py
 
 # ゲスト側 (シリアルの root シェル)
@@ -22,7 +28,7 @@ sh /emu/mitm_ctl.sh on
 
 ## 仕組み
 
-- PC 側の MITM プロキシ (`manager.ps1 -Mitm`、TLS 9443 / HTTP 9080) が TLS の ClientHello から接続先
+- PC 側の MITM プロキシ (`VClovaDesk.exe --mitm`、TLS 9443 / HTTP 9080) が TLS の ClientHello から接続先
   ホスト名 (SNI) を読み、ダミーサーバ用の CA でそのホスト用のサーバ証明書を動的に生成して TLS を
   終端し、本物のサーバへ中継しながら全文を記録します。CA は端末の信頼ストアに入っているため、
   system を信頼するアプリは透過的に復号できます。

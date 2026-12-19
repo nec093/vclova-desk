@@ -1,7 +1,8 @@
 # runtime/
 
 エミュレータの実行に使うサードパーティ製ソフトウェアの配置先です。本ファイル以外は Git の
-管理対象外です。入手先と手順は [docs/setup.md](../docs/setup.md) を参照してください。
+管理対象外です。初回セットアップ (VClovaDesk.exe) が公式の配布元から取得して配置します。
+入手先と手動で配置する手順は [docs/setup.md](../docs/setup.md) を参照してください。
 
 ```
 runtime/
@@ -14,4 +15,5 @@ runtime/
 └─ <NAVER CLOVA>.xapk                    ペアリング検証を使う場合
 ```
 
-`phone/avd/` と `phone/apk/` は `clovaphone.ps1` が実行時に作成します。
+`phone/avd/` と `phone/apk/` は `scripts\clovaphone.ps1` が実行時に作成します。`.cache/` には
+ダウンロードしたファイルを残し、再取得のときに再利用します。

@@ -29,7 +29,7 @@ system 内のファイルを置き換える必要がある箇所は、起動時�
 ## 音声
 
 `emusnd` は S16LE / 48 kHz / ステレオ固定の ALSA カードです。再生データはホストへ中継され、
-`tools/audio_bridge.py` が Windows の既定の再生デバイスで鳴らします。`-Mic` を付けると逆向きに
+`VClovaDesk.exe --audio-bridge` (`scripts\run.ps1` が起動) が Windows の既定の再生デバイスで鳴らします。`-Mic` を付けると逆向きに
 PC のマイクを取り込みます。Android 側は AOSP の USB オーディオ HAL (tinyalsa) を primary HAL として
 bind マウントします。
 
@@ -57,12 +57,12 @@ SSID とパスワードは `run.ps1 -ApSsid` / `-ApPassword`、または管理 G
 
 Clova Desk の初期設定は、スマートフォンアプリが BLE で Wi-Fi 情報と認可コードを渡し、デバイスが
 認可サーバからトークンを取得する流れです。本物のサーバは終了しているため、同じ形で応答する
-ダミーサーバ (`manager.ps1 -Server`、HTTPS、`10.0.3.2:8443`) を同梱しています。
+ダミーサーバ (`VClovaDesk.exe --server`、HTTPS、`10.0.3.2:8443`) を同梱しています。
 
 - 認可: 任意の認可コードでアクセストークンを発行します。
 - CIC (会話サーバ): `/ping`、`/v1/capabilities`、`/v1/events` は 204、`/v1/directives` は
   開いたままのストリームで応答します。音声認識・会話の応答は実装していません。
-- TLS: `tools/make_certs.sh` が専用の CA とサーバ証明書を作成し、CA を起動時に端末の信頼ストアへ
+- TLS: 初回セットアップ (`src/manager/setup.cs` の `Certs`) が専用の CA とサーバ証明書を作成し、CA を起動時に端末の信頼ストアへ
   overlayfs で重ねます。system パーティションは無改造のままです。
 
 ## ホスト側のポート (すべて 127.0.0.1)
@@ -79,10 +79,11 @@ Clova Desk の初期設定は、スマートフォンアプリが BLE で Wi-Fi 
 | 9443 / 9080 | MITM プロキシ (TLS / HTTP) |
 | 27042 | frida-server |
 
-## 管理 GUI (src/manager/)
+## VClovaDesk.exe (src/manager/)
 
-WPF (C# + XAML) 実装です。`ManagerUI.cmd` から `src/manager/ui.ps1` が起動し、`core.cs` など
-複数の C# ファイルを実行時にコンパイルして動かします。端末の画面を埋め込み表示し、起動・停止・
+WPF (C# + XAML) 実装です。`scripts\build.ps1` が Windows 標準の C# コンパイラで 1 つの exe に
+まとめます。引数なしで管理画面 (必要なものが無ければ先に初回セットアップ)、引数ありで
+コマンド (`--setup`、`--fetch`、`--audio-bridge` など。`app.cs` の先頭を参照) として動きます。端末の画面を埋め込み表示し、起動・停止・
 再起動、Wi-Fi / Bluetooth の操作、シリアルシェル、ログ表示、通信傍受、初期設定の実行を行います。
 
 - `core.cs`: QMP・シリアル・ログファイル経由の QEMU とのやり取り
@@ -91,3 +92,8 @@ WPF (C# + XAML) 実装です。`ManagerUI.cmd` から `src/manager/ui.ps1` が�
 - `server.cs`: ダミーの認可 / CIC サーバ
 - `mitm.cs`: 透過型 MITM プロキシ
 - `ui.cs` / `ui_panels.cs` / `ui_log.cs`: 画面と操作
+- `setup.cs`: 初回セットアップ (boot.img の展開、ramdisk、GPT ディスク、ext4、証明書)
+- `fetch.cs`: サードパーティ製ソフトウェアの取得 (版とハッシュ値を固定)
+- `audio.cs`: 音声ブリッジと、SDL 表示時の起動補助 (`--qemu-kick`)
+- `setupwin.cs`: 初回セットアップの画面
+- `app.cs`: exe の入口とコマンド

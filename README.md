@@ -5,10 +5,26 @@ Clova Desk の Android 環境を起動するための一式です。実機のク
 いるため、初期設定を完走させるダミーサーバと、スマートフォンアプリ役の仮想端末を同梱して
 います。
 
-本リポジトリにはソースコードとビルド・運用スクリプトのみを収録しています。QEMU 本体、
-Android システムイメージ、実機ダンプなどは含みません。公開されているものは取得スクリプトで
-入手でき、カーネルなどのビルド済みバイナリは GitHub のリリースで配布しています。実機ダンプ
-のみ、各自の実機から用意する必要があります。
+## 使い方
+
+1. [リリース](https://github.com/nec093/vclova-desk/releases) から `VClovaDesk-<版>-win64.zip` を
+   ダウンロードし、任意のフォルダに展開します。
+2. `VClovaDesk.exe` を起動します。
+3. 初回セットアップの画面で実機ダンプのフォルダを選び、「開始」を押します。QEMU と netsimd を
+   公式の配布元から取得し、ダンプから起動用のイメージを生成します (数分)。
+4. 完了後に「起動」を押すと管理画面が開きます。電源ボタンで Clova Desk が起動します。
+
+必要なものは次のとおりです。
+
+- Windows 10 / 11 (x64)
+- 実機 IF-S700N の eMMC ダンプ ([img/README.md](img/README.md))。再配布できないため、各自の
+  実機から用意してください。
+- 7-Zip (任意)。QEMU の配布物の展開に使用します。無い場合は QEMU のインストーラを実行するため、
+  管理者の確認が 1 回表示されます。
+
+Python や WSL は不要です。実物の CLOVA アプリでのペアリング ([docs/pairing.md](docs/pairing.md)) と
+通信の傍受 ([docs/capture.md](docs/capture.md)) は任意の機能で、初回セットアップの画面で追加
+できます。
 
 ## 構成の概要
 
@@ -26,58 +42,41 @@ system パーティションは変更していません。実機との差分は�
 system 内のファイルを置き換える必要がある箇所は、起動時の bind マウントで対応しています。
 詳細は [docs/architecture.md](docs/architecture.md) を参照してください。
 
-## ディレクトリ構成
-
-```
-vclova-desk/
-├─ ManagerUI.cmd          管理 GUI の起動 (ダブルクリック)
-├─ run.ps1                エミュレータ起動スクリプト (QEMU のコマンドライン)
-├─ setup.ps1              ダンプから起動に必要なものを生成
-├─ clovaphone.ps1         実物の CLOVA アプリを動かす仮想スマートフォン (Android Emulator)
-├─ manager.ps1            画面なしの道具 (ダミーサーバ、MITM、スマホ役)
-├─ src/manager/           管理 GUI の実装 (WPF、C# + XAML、ui.ps1 が起動)
-├─ kernel/                カーネルのビルドスクリプトと QEMU 向けドライバ・パッチ
-├─ ramdisk_overlay/       ramdisk に追加するファイル (init スクリプト、各種制御スクリプト)
-├─ gles/ hwc/ boot/       ソフトウェア描画・HAL・起動補助のネイティブコード
-├─ tools/                 ビルド・運用・調査の補助スクリプト (Python / シェル)
-├─ docs/                  手順書
-├─ runtime/               QEMU・netsimd などのサードパーティ製ソフトウェアを置く場所 (中身は Git 管理外)
-└─ img/                   実機ダンプを置く場所 (中身は Git 管理外)
-```
-
-## 動作環境
-
-- Windows 10 / 11 (x64)
-- Windows 版 Python 3
-- WSL2 (Ubuntu) — ビルド時のみ使用。実行には不要です。
-
-## 導入の流れ
-
-ビルド済みバイナリを使う場合、WSL は不要です。PowerShell で次の順に実行します。
+## ソースから使う場合
 
 ```powershell
 git clone https://github.com/nec093/vclova-desk.git
 cd vclova-desk
-.\tools\fetch-runtime.ps1          # QEMU・netsimd・ビルド済みバイナリを runtime\ に取得
-#   実機ダンプ <index>.<name>.img を img\ に配置する (img\README.md)
-.\setup.ps1                         # 起動用の ramdisk とディスクイメージを生成
-.\ManagerUI.cmd                     # 管理 GUI から起動 (または .\run.ps1)
+.\scripts\build.ps1                  # VClovaDesk.exe を作成 (Windows 標準の C# コンパイラを使用)
+.\scripts\fetch-runtime.ps1          # QEMU、netsimd と、リリースのビルド済みバイナリを取得
+.\VClovaDesk.exe
 ```
 
-- 前提: Windows 版 Python 3、7-Zip (QEMU の展開に使用)
-- 取得内容と手動で配置する場合の手順は [docs/setup.md](docs/setup.md) を参照してください。
-- カーネルやネイティブライブラリを自分でビルドする場合は [docs/build.md](docs/build.md)、
-  ディスクイメージの詳細は [docs/images.md](docs/images.md) を参照してください。
-- 実物のアプリでのペアリングは [docs/pairing.md](docs/pairing.md)、通信の傍受は
-  [docs/capture.md](docs/capture.md) を参照してください。
+カーネルやネイティブライブラリを自分でビルドする場合は [docs/build.md](docs/build.md) を参照して
+ください (WSL を使用します)。
+
+## ディレクトリ構成
+
+```
+vclova-desk/
+├─ src/manager/           VClovaDesk.exe (管理画面、初回セットアップ、音声、取得処理) の C# ソース
+├─ scripts/               PowerShell の入口 (build、run、setup、fetch-runtime、clovaphone など)
+├─ kernel/                カーネルのビルドスクリプトと QEMU 向けドライバ・パッチ
+├─ ramdisk_overlay/       ramdisk に追加するファイル (init スクリプト、各種制御スクリプト)
+├─ gles/ hwc/ boot/       ソフトウェア描画・HAL・起動補助のネイティブコード
+├─ tools/                 開発・調査用の補助スクリプト
+├─ docs/                  手順書
+├─ runtime/               QEMU・netsimd などの置き場所 (中身は Git 管理外)
+└─ img/                   実機ダンプの置き場所 (中身は Git 管理外)
+```
 
 ## 手順書
 
 | 文書 | 内容 |
 |---|---|
-| [docs/setup.md](docs/setup.md) | 前提ソフトウェアと実機ダンプの入手・配置 |
-| [docs/build.md](docs/build.md) | カーネル・ネイティブライブラリ・ramdisk・証明書のビルド |
-| [docs/images.md](docs/images.md) | boot.img と eMMC ディスクイメージの作り方 |
+| [docs/setup.md](docs/setup.md) | 取得するソフトウェアと実機ダンプ、手動で配置する場合の手順 |
+| [docs/images.md](docs/images.md) | 起動用の ramdisk と eMMC ディスクイメージの作り方 |
+| [docs/build.md](docs/build.md) | VClovaDesk.exe、カーネル、ネイティブライブラリのビルド |
 | [docs/pairing.md](docs/pairing.md) | Android Emulator (AVD) と実物の CLOVA アプリによるペアリング |
 | [docs/capture.md](docs/capture.md) | 端末全体の HTTPS 通信の傍受 (MITM + Frida) |
 | [docs/architecture.md](docs/architecture.md) | 実機との差分と内部構成 |
@@ -96,7 +95,7 @@ cd vclova-desk
 
 本リポジトリは MIT License です ([LICENSE](LICENSE))。ただし `kernel/emu/` のファイルは Linux
 カーネルの一部または派生物であり、GPL-2.0 です。リリースで配布するビルド済みバイナリの
-ライセンスと対応ソースは、パッケージ内の `NOTICE.txt` に記載しています。
+ライセンスと対応ソースは、リリースの zip 内の `NOTICE.txt` に記載しています。
 
 ## 権利・出典
 

@@ -3,11 +3,11 @@
 
 format_data.py は mke2fs を使うため WSL / Linux が必要になる。ビルド済みパッケージには、既定サイズの
 cache / userdata をあらかじめ mke2fs で作った結果のうち、0 でない部分だけを収めた .fsimg を同梱する。
-利用者は apply で、build_disk.py が出力したディスクに書き込むだけでよい (Windows の Python で動く)。
+利用者側の書き込みは初回セットアップ (src/manager/setup.cs の FsImage) が行う。apply は同じ処理の Python 版。
 
 usage:
   fsimage.py make  <out.fsimg> <name> <partition bytes>    (Linux: mke2fs が必要)
-  fsimage.py apply <disk.img> <file.fsimg> [...]           (build_disk.py の <disk>.json を参照)
+  fsimage.py apply <disk.img> <file.fsimg> [...]           (<disk>.json を参照)
   fsimage.py info  <file.fsimg>
 
 .fsimg の形式 (gzip 圧縮):  b"VCFS1\\n" + JSON 1 行 {"name", "part_size", "blocks"}

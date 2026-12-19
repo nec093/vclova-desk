@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """ディスクイメージ内の cache / userdata パーティションを ext4 でフォーマットする (WSL / Linux で実行)。
 
-build_disk.py が出力した <disk>.json からオフセットを読み、mke2fs -E offset= でイメージ内に直接作る。
+初回セットアップ (src/manager/setup.cs の GptDisk) が出力した <disk>.json からオフセットを読み、mke2fs -E offset= でイメージ内に直接作る。
 3.18 カーネルと Android 7 の e2fsck が扱える機能だけを有効にする。
-WSL を使えない場合は、ビルド済みパッケージの空ファイルシステム (tools/fsimage.py) で代替できる。
+既定のサイズでは使わない: 初回セットアップは空の ext4 (images/template/*.fsimg、tools/fsimage.py make) を書き込む。
 
 usage: format_data.py <disk.img> [name ...]     (既定: cache userdata)
 """
