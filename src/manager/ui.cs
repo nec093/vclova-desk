@@ -475,6 +475,8 @@ namespace ClovaEmu.Wpf
             a.Append(" -NetsimHttpPort ").Append(NetsimHttpPort);
             a.Append(Get("display", "vnc") == "window" ? " -Display window" : " -Display vnc -VncPort " + VncPort);
             if (Get("snapshot", false)) a.Append(" -Snapshot");
+            // 「起動時にダミーサーバ」が ON のときだけ、Clova の認証 / CIC をダミーサーバへ向ける (既定は本物のサーバ)
+            if (Get("server", false)) a.Append(" -DummyServerUrl https://10.0.3.2:").Append(DummyServer.DefaultPort).Append("/");
             if (!Get("audio", true)) a.Append(" -NoAudio");
             if (Get("mic", false)) a.Append(" -Mic");
             if (wipe != null) a.Append(" -Wipe ").Append(wipe);

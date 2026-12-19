@@ -29,6 +29,10 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
+// csc.exe には対象のフレームワークを指定する手段が無いので属性で示す。無いと .NET 4.0 向けとして扱われ、
+// SslStream の既定が SSL3 / TLS 1.0 になる (MITM が本物のサーバへ中継できない)。4.8 なら OS の既定 (TLS 1.2 / 1.3)
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
+
 namespace ClovaEmu
 {
     // ------------------------------------------------------------------ QEMU (QMP) / シリアル

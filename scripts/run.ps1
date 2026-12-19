@@ -24,8 +24,8 @@
   - Bluetooth: HCI goes to netsimd (runtime\netsimd\netsimd.exe, the Android Emulator's virtual
              controller with RootCanal inside; started here when nothing listens on its port).
              Other virtual devices on the same netsimd share the "air" (LE and Classic).
-  - Clova servers: the authorization / CIC servers are pointed at the manager's dummy server
-             (https://10.0.3.2:8443/ = the PC's port 8443); see -DummyServerUrl.
+  - Clova servers: the real (Korean) servers by default.  -DummyServerUrl https://10.0.3.2:8443/ points
+             the authorization / CIC at the manager's dummy server instead (the PC's port 8443).
   - Network: Android's traffic is captured to work\net.pcap (Wireshark, or the manager's
              network log tab)
   - GUI    : VClovaDesk.exe (live screen, start / stop, switches, logs, root shell)
@@ -61,8 +61,8 @@ param(
                                     # off: Android starts without its Bluetooth service
     [int]$NetsimHciPort = 6402,     # netsimd: HCI (H4 over TCP) on 127.0.0.1:<port>
     [int]$NetsimHttpPort = 7681,    # netsimd: HTTP API (http://127.0.0.1:<port>/v1/devices)
-    [string]$DummyServerUrl = "https://10.0.3.2:8443/",   # the Clova software (authorization + CIC) is pointed here at boot unless
-                                                         # settings exist already; the manager runs the server. "" = built-in (real) servers
+    [string]$DummyServerUrl = "",   # "" = the built-in (real) servers.  A URL: the Clova software (authorization + CIC) is
+                                    # pointed there at boot unless settings exist already; the manager runs the server
     [switch]$NoBluetooth,           # same as -Bluetooth off
     [ValidateSet("stock", "mesa")]
     [string]$Gles = "mesa",         # mesa: Mesa softpipe mounted over the built-in renderer at boot (GLES 1.x / 2.0 / 3.x;

@@ -104,11 +104,12 @@ if ($Pair) {
     # Bluetooth, so the Desk must report its own one (ai.clova.cdk.service, DevInfo.DESK_KO_CLOVA_CLIENT_ID) and not
     # the placeholder that server_ctl.sh writes for the dummy server.  The service has to be restarted to notice.
     $clientId = "80b20025d7aaf44a20f193851fe00354"
-    # the Desk asks the dummy server (127.0.0.1:8443 on the PC) for its token during the setup: it is off by default
-    if (-not (Get-NetTCPConnection -State Listen -LocalPort 8443 -ErrorAction SilentlyContinue)) {
-        Write-Warning "the dummy server (port 8443) is not running: start it in VClovaDesk.exe first, otherwise the pairing fails"
-    }
     $pref = "/data/data/ai.clova.cdk.service/shared_prefs/Server.xml"
+    # Pointed at the dummy server (-DummyServerUrl)?  Then the Desk asks it for its token during the setup.
+    $dummy = ([ClovaEmu.DeskShell]::Run("grep -c 10.0.3.2 $pref 2>/dev/null", 15) -match '(?m)^[1-9]')
+    if ($dummy -and -not (Get-NetTCPConnection -State Listen -LocalPort 8443 -ErrorAction SilentlyContinue)) {
+        Write-Warning "the Desk uses the dummy server, which is not running (port 8443): start it in VClovaDesk.exe first"
+    }
     # sed -i makes a new file owned by root: give it back to the Clova service (uid system), as server_ctl.sh writes it,
     # otherwise the service cannot read it and falls back to the real (discontinued) auth.clova.ai
     $own = "chown 1000:1000 $pref; chmod 660 $pref; chcon u:object_r:system_app_data_file:s0 $pref"
