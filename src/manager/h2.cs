@@ -185,6 +185,7 @@ namespace ClovaEmu
             public List<KeyValuePair<string, string>> ReqHeaders, RespHeaders;
             public MemoryStream ReqBody = new MemoryStream(), RespBody = new MemoryStream();
             public bool Live;           // 応答を受け取るたびに記録する (開いたままの流れ、multipart)
+            public int Parts;
         }
 
         /// <summary>
@@ -214,6 +215,13 @@ namespace ClovaEmu
             try { client.Dispose(); } catch (Exception) { }
             try { server.Dispose(); } catch (Exception) { }
             back.Join(5000);
+            // 応答を待っていたストリームも、要求を失わないよう記録する
+            lock (state)
+            {
+                foreach (KeyValuePair<int, H2Stream> kv in streams)
+                    if (!kv.Value.Live) FlushStream(host, kv.Key, kv.Value, "(接続が閉じました)");
+                streams.Clear();
+            }
         }
 
         void Pump(Stream src, Stream dst, bool fromServer, string host, Hpack dec, Dictionary<int, H2Stream> streams, object state)
@@ -265,8 +273,8 @@ namespace ClovaEmu
                             H2Stream s;
                             if (streams.TryGetValue(sid, out s)) { FlushStream(host, sid, s, "(stream reset, code " + Bin.U32BE(p, 0) + ")"); streams.Remove(sid); }
                         }
-                        else if (type == 7 && len >= 8)                                // GOAWAY
-                            Entry(host, 0, (fromServer ? "< " : "> ") + "GOAWAY last stream " + (Bin.U32BE(p, 0) & 0x7fffffff) + ", code " + Bin.U32BE(p, 4) + "\r\n");
+                        else if (type == 7 && len >= 8)                                // GOAWAY (往復ではないので http.log には書かない)
+                            Say("MITM(h2 " + host + "): " + (fromServer ? "server" : "Desk") + " GOAWAY, last stream " + (Bin.U32BE(p, 0) & 0x7fffffff) + ", code " + Bin.U32BE(p, 4));
                     }
                 }
                 catch (Exception e) { Say("MITM(h2 " + host + "): " + e.Message); }
@@ -278,6 +286,9 @@ namespace ClovaEmu
             foreach (KeyValuePair<string, string> kv in hs) if (kv.Key == name) return kv.Value;
             return null;
         }
+
+        // 管理画面のログ表示 (ui_log.cs の HttpItem) は http.log の 1 かたまりを 1 往復として読む:
+        // 要求行 "> METHOD path HTTP/2" と応答行 "< HTTP/2 status" を必ず同じかたまりに書く。
 
         void OnHeaders(string host, int sid, bool fromServer, List<KeyValuePair<string, string>> hs, bool endStream, Dictionary<int, H2Stream> streams)
         {
@@ -292,7 +303,6 @@ namespace ClovaEmu
                 s.ReqType = Pseudo(hs, "content-type");
                 s.ReqEnc = Pseudo(hs, "content-encoding");
                 s.Live = s.Path.StartsWith("/v1/directives");
-                if (endStream) LogRequest(host, sid, s);
             }
             else if (s.RespHeaders == null)
             {
@@ -301,14 +311,13 @@ namespace ClovaEmu
                 s.RespType = Pseudo(hs, "content-type");
                 s.RespEnc = Pseudo(hs, "content-encoding");
                 if ((s.RespType ?? "").Contains("multipart")) s.Live = true;
-                if (s.Live) LogResponseHead(host, sid, s);
-                if (endStream) { FlushStream(host, sid, s, null); streams.Remove(sid); }
+                if (s.Live) Entry(host, sid, RequestText(s, true) + ResponseHead(s, null));
+                if (endStream) Done(host, sid, s, streams);
             }
             else if (endStream)                                                     // trailers
             {
-                foreach (KeyValuePair<string, string> kv in hs) s.RespHeaders.Add(kv);
-                FlushStream(host, sid, s, null);
-                streams.Remove(sid);
+                s.RespHeaders.AddRange(hs);
+                Done(host, sid, s, streams);
             }
         }
 
@@ -316,27 +325,32 @@ namespace ClovaEmu
         {
             H2Stream s;
             if (!streams.TryGetValue(sid, out s)) return;
-            if (!fromServer)
-            {
-                s.ReqBody.Write(p, off, n);
-                if (endStream) LogRequest(host, sid, s);
-                return;
-            }
+            if (!fromServer) { s.ReqBody.Write(p, off, n); return; }
             if (s.Live)
             {
+                // 開いたままの流れ: 届いた部分 (CIC の指示 1 件など) をそれぞれ 1 往復として書く
                 if (n > 0)
                 {
                     byte[] chunk = new byte[n];
                     Buffer.BlockCopy(p, off, chunk, 0, n);
                     StringBuilder sb = new StringBuilder();
+                    sb.Append("> ").Append(s.Method).Append(' ').Append(s.Path).Append(" HTTP/2\r\n");
+                    sb.Append("< HTTP/2 ").Append(s.Status).Append("  (part ").Append(++s.Parts).Append(")\r\n");
+                    if (s.RespType != null) sb.Append("< Content-Type: ").Append(s.RespType).Append("\r\n");
                     AppendBody(sb, chunk, s.RespType, s.Path, "<");
                     Entry(host, sid, sb.ToString());
                 }
-                if (endStream) { Entry(host, sid, "< (end of stream)\r\n"); streams.Remove(sid); }
+                if (endStream) streams.Remove(sid);
                 return;
             }
             s.RespBody.Write(p, off, n);
-            if (endStream) { FlushStream(host, sid, s, null); streams.Remove(sid); }
+            if (endStream) Done(host, sid, s, streams);
+        }
+
+        void Done(string host, int sid, H2Stream s, Dictionary<int, H2Stream> streams)
+        {
+            if (!s.Live) FlushStream(host, sid, s, null);
+            streams.Remove(sid);
         }
 
         static byte[] Unzip(byte[] data, string enc)
@@ -350,40 +364,40 @@ namespace ClovaEmu
             catch (Exception) { return data; }
         }
 
-        void LogRequest(string host, int sid, H2Stream s)
+        /// <summary>要求行とヘッダ。withBody なら本文も。</summary>
+        string RequestText(H2Stream s, bool withBody)
         {
-            if (s.ReqHeaders == null) return;
             StringBuilder sb = new StringBuilder();
             sb.Append("> ").Append(s.Method).Append(' ').Append(s.Path).Append(" HTTP/2\r\n");
-            foreach (KeyValuePair<string, string> kv in s.ReqHeaders)
-                if (!kv.Key.StartsWith(":")) sb.Append("> ").Append(kv.Key).Append(": ").Append(kv.Value).Append("\r\n");
-            AppendBody(sb, Unzip(s.ReqBody.ToArray(), s.ReqEnc), s.ReqType, s.Path, ">");
-            Entry(host, sid, sb.ToString());
-            s.ReqHeaders = null;            // 記録済み
+            if (s.ReqHeaders != null)
+                foreach (KeyValuePair<string, string> kv in s.ReqHeaders)
+                    if (!kv.Key.StartsWith(":")) sb.Append("> ").Append(kv.Key).Append(": ").Append(kv.Value).Append("\r\n");
+            if (withBody) AppendBody(sb, Unzip(s.ReqBody.ToArray(), s.ReqEnc), s.ReqType, s.Path, ">");
+            return sb.ToString();
         }
 
-        void LogResponseHead(string host, int sid, H2Stream s)
+        static string ResponseHead(H2Stream s, string note)
         {
             StringBuilder sb = new StringBuilder();
-            sb.Append("< HTTP/2 ").Append(s.Status).Append("  (").Append(s.Method).Append(' ').Append(s.Path).Append(")\r\n");
+            sb.Append("< HTTP/2 ").Append(s.Status).Append("\r\n");
             foreach (KeyValuePair<string, string> kv in s.RespHeaders)
                 if (!kv.Key.StartsWith(":")) sb.Append("< ").Append(kv.Key).Append(": ").Append(kv.Value).Append("\r\n");
-            Entry(host, sid, sb.ToString());
+            if (note != null) sb.Append("< ").Append(note).Append("\r\n");
+            return sb.ToString();
         }
 
+        /// <summary>終わったストリームを 1 往復として書く。応答が無いまま終わったときは note に理由。</summary>
         void FlushStream(string host, int sid, H2Stream s, string note)
         {
-            if (s.ReqHeaders != null) LogRequest(host, sid, s);
-            StringBuilder sb = new StringBuilder();
-            if (s.RespHeaders != null && !s.Live)
+            if (s.Live) return;
+            StringBuilder sb = new StringBuilder(RequestText(s, true));
+            if (s.RespHeaders != null)
             {
-                sb.Append("< HTTP/2 ").Append(s.Status).Append("  (").Append(s.Method).Append(' ').Append(s.Path).Append(")\r\n");
-                foreach (KeyValuePair<string, string> kv in s.RespHeaders)
-                    if (!kv.Key.StartsWith(":")) sb.Append("< ").Append(kv.Key).Append(": ").Append(kv.Value).Append("\r\n");
+                sb.Append(ResponseHead(s, null));
                 AppendBody(sb, Unzip(s.RespBody.ToArray(), s.RespEnc), s.RespType, s.Path, "<");
             }
             if (note != null) sb.Append("< ").Append(note).Append("\r\n");
-            if (sb.Length > 0) Entry(host, sid, sb.ToString());
+            Entry(host, sid, sb.ToString());
         }
 
         /// <summary>http.log に 1 件書く (見出し: 時刻、ホスト、ストリーム番号)。</summary>
@@ -392,7 +406,7 @@ namespace ClovaEmu
             if (httpLog == null) return;
             try
             {
-                string text = "\r\n" + DateTime.Now.ToString("HH:mm:ss.fff") + "  MITM  " + host + "  [TLS h2" + (sid > 0 ? " #" + sid : "") + "]\r\n" + body;
+                string text = "\r\n" + DateTime.Now.ToString("HH:mm:ss.fff") + "  MITM  " + host + "  [TLS] h2 #" + sid + "\r\n" + body;
                 lock (capLock) File.AppendAllText(httpLog, text, new UTF8Encoding(false));
             }
             catch (IOException) { }
