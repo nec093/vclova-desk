@@ -58,9 +58,10 @@ namespace ClovaEmu.Wpf
     </Style>
   </Window.Resources>
   <StackPanel Margin='28,24,28,24'>
-    <TextBlock Text='初回セットアップ' FontSize='22' Margin='0,0,0,4'/>
-    <TextBlock Style='{StaticResource Note}' Text='初回のみ、起動に必要なものを準備します。ダウンロードは公式の配布元から行い、内容を照合します。'/>
+    <TextBlock x:Name='Head' Text='初回セットアップ' FontSize='22' Margin='0,0,0,4'/>
+    <TextBlock x:Name='Lead' Style='{StaticResource Note}' Text='初回のみ、起動に必要なものを準備します。ダウンロードは公式の配布元から行い、内容を照合します。'/>
 
+    <StackPanel x:Name='Options'>
     <TextBlock Text='実機ダンプ' Margin='0,22,0,6'/>
     <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
@@ -72,7 +73,8 @@ namespace ClovaEmu.Wpf
     <CheckBox x:Name='PhoneBox' Content='スマートフォン' Margin='0,18,0,0'/>
     <TextBlock Style='{StaticResource Note}' Margin='22,2,0,0' Text='実物の CLOVA アプリでペアリングを試すための Android イメージ。約 1.5 GB'/>
     <CheckBox x:Name='CaptureBox' Content='通信傍受'/>
-    <TextBlock x:Name='CaptureNote' Style='{StaticResource Note}' Margin='22,2,0,0' Text='HTTPS 通信の傍受に使う Frida。Windows 版 Python 3 が必要'/>
+    <TextBlock Style='{StaticResource Note}' Margin='22,2,0,0' Text='HTTPS 通信の傍受に使う Frida と、その実行に使う Python。約 40 MB'/>
+    </StackPanel>
 
     <TextBlock x:Name='StatusText' Margin='0,22,0,6' TextWrapping='Wrap'/>
     <ProgressBar x:Name='Bar' Height='4' Background='#2A2E32' BorderThickness='0' Foreground='#8AB4F8'/>
@@ -105,12 +107,7 @@ namespace ClovaEmu.Wpf
             w.Closing += delegate(object o, System.ComponentModel.CancelEventArgs e) { if (busy) e.Cancel = true; };
             Fetch f = new Fetch(root, new Report());
             F<CheckBox>("PhoneBox").IsChecked = f.Present(Fetch.Phone);
-            F<CheckBox>("CaptureBox").IsChecked = f.Present(Fetch.Frida);
-            if (Fetch.FindPython() == null && !f.Present(Fetch.Frida))
-            {
-                F<CheckBox>("CaptureBox").IsEnabled = false;
-                F<TextBlock>("CaptureNote").Text = "HTTPS 通信の傍受に使う Frida。Windows 版 Python 3 が見つからないため選べません";
-            }
+            F<CheckBox>("CaptureBox").IsChecked = f.Present(Fetch.Frida) || s.CaptureWanted();
             List<string> missing = s.Missing();
             Status(missing.Count == 0 ? "準備はできています。作り直す場合は開始を押してください" : "開始を押すと準備を始めます", false);
             CheckImg();
@@ -121,6 +118,21 @@ namespace ClovaEmu.Wpf
         {
             SetupWindow s = new SetupWindow(root);
             return s.w.ShowDialog() == true;
+        }
+
+        /// <summary>
+        /// 通信傍受の準備: Frida を取得して ramdisk に入れる。管理画面の「起動時に傍受」が ON なのに足りないとき、
+        /// 管理画面の前に自動で行う。選ぶものは無く、終われば閉じる。失敗しても管理画面へ進む (傍受だけが使えない)。
+        /// </summary>
+        public static void Prepare(string root)
+        {
+            SetupWindow s = new SetupWindow(root);
+            s.F<TextBlock>("Head").Text = "通信傍受の準備";
+            s.F<TextBlock>("Lead").Text = "Frida を取得して起動用の ramdisk に入れます。終わると管理画面が開きます。";
+            s.F<UIElement>("Options").Visibility = Visibility.Collapsed;
+            s.F<UIElement>("StartBtn").Visibility = Visibility.Collapsed;
+            s.w.Loaded += delegate { s.Run(true); };
+            s.w.ShowDialog();
         }
 
         /// <summary>画面を表示せずに PNG に描く (表示の確認用、VClovaDesk.exe --setup-shot)。</summary>
@@ -184,6 +196,12 @@ namespace ClovaEmu.Wpf
         void Start()
         {
             if (!CheckImg()) return;
+            Run(false);
+        }
+
+        /// <param name="fridaOnly">Prepare: Frida の取得と ramdisk の作り直しだけ行い、成功したら閉じる。</param>
+        void Run(bool fridaOnly)
+        {
             busy = true;
             foreach (string n in new string[] { "ImgBox", "BrowseBtn", "PhoneBox", "CaptureBox", "StartBtn", "CloseBtn" }) ((UIElement)w.FindName(n)).IsEnabled = false;
             F<TextBox>("LogBox").Clear();
@@ -199,34 +217,50 @@ namespace ClovaEmu.Wpf
                 try
                 {
                     Fetch f = new Fetch(root, r);
-                    List<string> c = new List<string>();
-                    c.Add(Fetch.Qemu);
-                    c.Add(Fetch.Netsimd);
-                    if (!f.Present(Fetch.Prebuilt)) c.Add(Fetch.Prebuilt);
-                    if (phone) c.Add(Fetch.Phone);
-                    if (capture) c.Add(Fetch.Frida);
-                    f.Run(c);
-                    Setup s = new Setup(root);
-                    s.ImgDir = img;
-                    s.Run(r);
-                    List<string> missing = s.Missing();
-                    if (missing.Count > 0) err = "まだ足りないものがあります: " + string.Join(", ", missing);
+                    if (fridaOnly)
+                    {
+                        if (!f.Present(Fetch.Frida)) f.Run(new string[] { Fetch.Frida });
+                        new Setup(root).BuildRamdisk(r);
+                    }
+                    else Full(f, r, img, phone, capture);
                 }
                 catch (Exception e) { err = e.Message; r.L("error: " + e); }
-                Ui(delegate
+                if (err == null && !fridaOnly)
                 {
-                    busy = false;
-                    ProgressBar b = F<ProgressBar>("Bar");
-                    b.IsIndeterminate = false;
-                    foreach (string n in new string[] { "ImgBox", "BrowseBtn", "PhoneBox", "CaptureBox", "StartBtn", "CloseBtn" }) ((UIElement)w.FindName(n)).IsEnabled = true;
-                    if (err != null) { b.Value = 0; Status(err, true); CheckImg(); return; }
-                    b.Value = 100;
-                    ready = true;
-                    Status("準備ができました", false);
-                    F<Button>("StartBtn").Content = "起動";
-                    F<Button>("StartBtn").Focus();
-                });
+                    List<string> missing = new Setup(root).Missing();
+                    if (missing.Count > 0) err = "まだ足りないものがあります: " + string.Join(", ", missing);
+                }
+                Ui(delegate { Done(err, fridaOnly); });
             });
+        }
+
+        void Full(Fetch f, Report r, string img, bool phone, bool capture)
+        {
+            List<string> c = new List<string>();
+            c.Add(Fetch.Qemu);
+            c.Add(Fetch.Netsimd);
+            if (!f.Present(Fetch.Prebuilt)) c.Add(Fetch.Prebuilt);
+            if (phone) c.Add(Fetch.Phone);
+            if (capture) c.Add(Fetch.Frida);
+            f.Run(c);
+            Setup s = new Setup(root);
+            s.ImgDir = img;
+            s.Run(r);
+        }
+
+        void Done(string err, bool fridaOnly)
+        {
+            busy = false;
+            ProgressBar b = F<ProgressBar>("Bar");
+            b.IsIndeterminate = false;
+            foreach (string n in new string[] { "ImgBox", "BrowseBtn", "PhoneBox", "CaptureBox", "StartBtn", "CloseBtn" }) ((UIElement)w.FindName(n)).IsEnabled = true;
+            if (err != null) { b.Value = 0; Status(err, true); if (!fridaOnly) CheckImg(); return; }
+            b.Value = 100;
+            if (fridaOnly) { w.Close(); return; }
+            ready = true;
+            Status("準備ができました", false);
+            F<Button>("StartBtn").Content = "起動";
+            F<Button>("StartBtn").Focus();
         }
     }
 }

@@ -10,7 +10,7 @@ runtime/
 ├─ netsimd/netsimd.exe (+ DLL)           仮想 Bluetooth を使う場合
 ├─ frida15/frida-server                  通信傍受を使う場合
 ├─ frida15/frida-gadget.so               通信傍受を使う場合
-├─ frida15-venv/                         通信傍受を使う場合 (python -m venv で作成)
+├─ python/                              通信傍受用の Python 3.10 (埋め込み用) と frida 15.2.2
 ├─ phone/sdk/system-images/android-34/google_apis/x86_64/   ペアリング検証を使う場合
 └─ <NAVER CLOVA>.xapk                    ペアリング検証を使う場合
 ```

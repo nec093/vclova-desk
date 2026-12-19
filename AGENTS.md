@@ -54,7 +54,8 @@ LINE Clova Desk (IF-S700N) を Windows 上の QEMU でエミュレートする�
 - `.ps1` / `.cmd` / `.cs` / `.xaml` の改行は CRLF、`.sh` / `.py` / `.c` / `.h` / `init.*.rc` は LF
   (`.gitattributes` で固定)。
 - 利用者が使う機能 (管理画面、初回セットアップ、取得、音声) に Python を使わないでください。
-  Python は通信傍受 (Frida) と開発用の補助ツールに限ります。
+  例外は Frida の常駐ドライバ (`tools/frida15_gate.py`) で、取得処理が置く `runtime/python/`
+  (埋め込み用 Python 3.10 + frida 15.2.2) で動かします。PC の Python には頼らないでください。
 - 管理画面のラベルは簡潔にし、カッコ書きの補足は付けません。
 
 ## ビルドと確認

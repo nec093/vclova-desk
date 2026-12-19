@@ -807,6 +807,22 @@ namespace ClovaEmu
             r.P(-1);
             BootImage.Unpack(Path.Combine(ImgDir, "22.boot.img"), Path.Combine(work, "boot"), r);
 
+            BuildRamdisk(r);
+
+            if (!RebuildDisk && File.Exists(Disk))
+            {
+                r.L("disk image exists, kept (rebuilding wipes userdata)");
+                r.P(1);
+                return;
+            }
+            BuildDisk(r);
+        }
+
+        /// <summary>証明書と ramdisk (work\boot に展開済みの boot.img が要る)。Frida を後から入れたときも呼ぶ。</summary>
+        public void BuildRamdisk(Report r)
+        {
+            string work = Path.Combine(Root, "work");
+            if (!File.Exists(Path.Combine(work, "boot\\ramdisk.cpio.gz"))) throw new Exception("work\\boot がありません。初回セットアップをやり直してください");
             r.S("証明書を確認しています");
             Certs.Ensure(Root, r);          // CA は ramdisk に入るので、ramdisk より先に
 
@@ -820,13 +836,32 @@ namespace ClovaEmu
                 if (File.Exists(p)) extra.Add(new KeyValuePair<string, string>(fr[0], p));
             }
             Ramdisk.Build(Path.Combine(work, "boot\\ramdisk.cpio.gz"), Path.Combine(Root, "ramdisk_overlay"), RamdiskOut, extra, r);
+        }
 
-            if (!RebuildDisk && File.Exists(Disk))
+        /// <summary>管理画面の「起動時に傍受」(work\ui.json の capture、既定は ON)。</summary>
+        public bool CaptureWanted()
+        {
+            try
             {
-                r.L("disk image exists, kept (rebuilding wipes userdata)");
-                r.P(1);
-                return;
+                Dictionary<string, object> conf = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(Root, "work\\ui.json")));
+                object v;
+                if (conf != null && conf.TryGetValue("capture", out v) && v is bool) return (bool)v;
             }
+            catch (Exception) { }
+            return true;
+        }
+
+        /// <summary>Frida が無いか、ramdisk が Frida より古い (後から入れて、まだ ramdisk に入っていない)。</summary>
+        public bool FridaNeeded()
+        {
+            if (!new Fetch(Root, new Report()).Present(Fetch.Frida)) return true;
+            string server = Path.Combine(Root, "runtime\\frida15\\frida-server");
+            return File.Exists(RamdiskOut) && File.GetLastWriteTimeUtc(RamdiskOut) < File.GetLastWriteTimeUtc(server);
+        }
+
+        void BuildDisk(Report r)
+        {
+            string images = Path.Combine(Root, "images");
             r.S("ディスクイメージを作成しています");
             if (File.Exists(Disk)) File.Delete(Disk);
             GptDisk.Build(ImgDir, Disk, CacheMB, UserdataMB, r);

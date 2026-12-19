@@ -3,7 +3,7 @@
 # 全アプリの起動を捕捉し、Clova アプリ(ai.clova.*)だけ「起動時(=最初の通信より前)」に
 # ピン留め回避スクリプトを注入してから resume する。それ以外のアプリは即 resume(遅延最小)。
 # 起動中の Clova アプリにも起動直後に装着する。常駐し続ける(Ctrl-C / kill で終了)。
-#   runtime\frida15-venv\Scripts\python.exe tools\frida15_gate.py [host:port] [prefix]
+#   runtime\python\python.exe tools\frida15_gate.py [host:port] [prefix]
 import sys, time, os, threading
 
 host   = sys.argv[1] if len(sys.argv) > 1 else '127.0.0.1:27042'

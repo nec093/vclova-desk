@@ -5,6 +5,7 @@
 //
 //   VClovaDesk.exe                                  管理 GUI
 //   VClovaDesk.exe --setup [--img <dir>] [--cache-mb N] [--userdata-mb N] [--rebuild-disk]
+//   VClovaDesk.exe --prepare                         Frida が要るなら取得して ramdisk に入れる (管理画面の前と同じ)
 //   VClovaDesk.exe --fetch [qemu,netsimd,prebuilt,frida,phone] [--cache <dir>] [--force] [--tag <tag>] [--repo <owner/name>]
 //   VClovaDesk.exe --audio-bridge --port N [--mic] [--parent-pid N] [--log <file>]      (scripts\run.ps1 が使う)
 //   VClovaDesk.exe --qemu-kick --port N [--timeout S] [--log <file>]                    (scripts\run.ps1 が使う)
@@ -65,8 +66,16 @@ namespace ClovaEmu.Wpf
             {
                 if (!SetupWindow.Show(root)) return 0;
             }
+            // 「起動時に傍受」が ON なのに Frida が無い / ramdisk に入っていない: 自動で入れてから開く
+            if (shotDir == null && NeedsFrida(root)) SetupWindow.Prepare(root);
             UiProgram.Run(root, shotDir);
             return 0;
+        }
+
+        static bool NeedsFrida(string root)
+        {
+            Setup s = new Setup(root);
+            return s.Missing().Count == 0 && s.CaptureWanted() && s.FridaNeeded();
         }
 
         class Args
@@ -98,6 +107,9 @@ namespace ClovaEmu.Wpf
                 case "--version": Console.WriteLine("VClovaDesk " + Version); return 0;
                 case "--check": Console.WriteLine("ok"); return 0;
                 case "--shot": return Gui(root, Path.GetFullPath(a.Get("--shot", "work\\shots")));
+                case "--prepare":
+                    if (NeedsFrida(root)) SetupWindow.Prepare(root);
+                    return 0;
                 case "--setup-shot": SetupWindow.Shot(root, Path.GetFullPath(a.Get("--setup-shot", "work\\setup.png"))); return 0;
 
                 case "--setup":
@@ -126,9 +138,13 @@ namespace ClovaEmu.Wpf
                     {
                         c.Add(Fetch.Qemu);
                         c.Add(Fetch.Netsimd);
+                        c.Add(Fetch.Frida);
                         if (!f.Present(Fetch.Prebuilt)) c.Add(Fetch.Prebuilt);
                     }
                     f.Run(c);
+                    // frida-server / gadget は ramdisk に入る: セットアップ済みなら作り直す
+                    Setup s = new Setup(root);
+                    if (c.Contains(Fetch.Frida) && File.Exists(s.RamdiskOut) && s.FridaNeeded()) s.BuildRamdisk(ConsoleReport());
                     Console.WriteLine("done.");
                     return 0;
                 }

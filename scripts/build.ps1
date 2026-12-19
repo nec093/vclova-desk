@@ -44,6 +44,13 @@ $args = @("-nologo", "-target:winexe", "-platform:anycpu", "-optimize+", "-codep
     "-lib:$(Join-Path $fw 'WPF')", "-out:$exe", "-resource:$(Join-Path $src 'ui.xaml'),ui.xaml")
 $args += $refs | ForEach-Object { "-r:$_" }
 $args += $joined
+# A running VClovaDesk.exe (manager, audio bridge, MITM) cannot be overwritten, but it can be renamed:
+# move it aside; copies left over from earlier builds are removed once nothing uses them
+Get-ChildItem -LiteralPath $work -Filter "VClovaDesk.old.*.exe" -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item -LiteralPath $_.FullName -ErrorAction SilentlyContinue }
+if (Test-Path -LiteralPath $exe) {
+    try { Remove-Item -LiteralPath $exe -ErrorAction Stop }
+    catch { Move-Item -LiteralPath $exe -Destination (Join-Path $work ("VClovaDesk.old." + [DateTime]::Now.Ticks + ".exe")) }
+}
 & $csc @args
 if ($LASTEXITCODE -ne 0) { throw "csc failed (exit code $LASTEXITCODE)" }
 "built: $exe ($([math]::Round((Get-Item -LiteralPath $exe).Length / 1KB)) KB)"

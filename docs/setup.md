@@ -13,7 +13,7 @@ VClovaDesk/                  (リリースの zip を展開した場所、また
 │  ├─ qemu/                  QEMU for Windows
 │  ├─ netsimd/               netsimd.exe と DLL 群
 │  ├─ frida15/               frida-server / frida-gadget.so (通信傍受を使う場合)
-│  ├─ frida15-venv/          Frida 15.2.2 の Python 環境 (通信傍受を使う場合)
+│  ├─ python/                Frida を動かす Python 3.10 (埋め込み用) と frida 15.2.2
 │  ├─ phone/sdk/…/x86_64/    AVD 用 Android システムイメージ (ペアリング検証を使う場合)
 │  ├─ *.xapk                 NAVER CLOVA アプリ (ペアリング検証を使う場合、手動で配置)
 │  └─ .cache/                ダウンロードしたファイル (再取得時に再利用)
@@ -33,19 +33,22 @@ VClovaDesk/                  (リリースの zip を展開した場所、また
 | netsimd (仮想 Bluetooth) | Android Emulator 37.3.10 に同梱 | dl.google.com | `runtime/netsimd/` | 常に |
 | ビルド済みバイナリ | 本リポジトリのリリース | github.com | `kernel/`、`ramdisk_overlay/emu/`、`images/template/` | ソースから使い、カーネルが無い場合 |
 | Android 14 システムイメージ (約 1.5 GB) | x86_64-34_r14 | dl.google.com | `runtime/phone/sdk/…/x86_64/` | 「スマートフォン」を選んだ場合 |
-| Frida | 15.2.2 | github.com/frida、PyPI | `runtime/frida15/`、`runtime/frida15-venv/` | 「通信傍受」を選んだ場合 |
+| Frida | 15.2.2 | github.com/frida、PyPI | `runtime/frida15/`、`runtime/python/` | 常に (「通信傍受」を外した場合を除く) |
+| Python (Frida 用、埋め込み用) | 3.10.11 | python.org | `runtime/python/` | Frida と同時 |
 
 - QEMU の配布物は NSIS 形式のインストーラです。7-Zip がインストールされていれば展開のみで
   済みます。無い場合はインストーラを `runtime\qemu` を指定して無人で実行するため、管理者の確認が
   1 回表示されます。
-- Frida の展開と常駐ドライバには Windows 版 Python 3 が必要です
-  ([https://www.python.org/](https://www.python.org/))。通信傍受を使わない場合は不要です。
+- Frida は PC 側で Python から動かすため、公式の埋め込み用 Python 3.10.11 を取得して `runtime/python/`
+  に展開し、PyPI の frida 15.2.2 (Python 3.10 用) を入れます。PC に Python をインストールする必要は
+  ありません。展開後の `python.exe` は Python Software Foundation の署名付きです。
+- 管理画面の「起動時に傍受」が ON で Frida が無い場合は、VClovaDesk.exe の起動時に自動で取得します。
 
 コマンドで取得する場合は次のとおりです。
 
 ```powershell
-.\scripts\fetch-runtime.ps1                    # QEMU、netsimd (+ 必要ならビルド済みバイナリ)
-.\scripts\fetch-runtime.ps1 -Capture -Phone    # 加えて Frida と Android システムイメージ
+.\scripts\fetch-runtime.ps1                    # QEMU、netsimd、Frida (+ 必要ならビルド済みバイナリ)
+.\scripts\fetch-runtime.ps1 -Phone             # 加えて Android システムイメージ
 .\scripts\fetch-runtime.ps1 -Only qemu -CacheDir D:\downloads   # 取得済みのファイルを使う
 ```
 
@@ -75,8 +78,9 @@ VClovaDesk/                  (リリースの zip を展開した場所、また
   `runtime/phone/sdk/system-images/android-34/google_apis/x86_64/` に展開します。
 - Frida: `frida-server-15.2.2-android-arm64.xz` と `frida-gadget-15.2.2-android-arm64.so.xz` を
   展開し、`runtime/frida15/frida-server`、`runtime/frida15/frida-gadget.so` の名前で置きます。
-  Python 環境は `python -m venv runtime\frida15-venv` の後、
-  `runtime\frida15-venv\Scripts\pip install frida==15.2.2` で作成します。
+  `python-3.10.11-embed-amd64.zip` を `runtime/python/` に展開し、`python310._pth` に
+  `Lib\site-packages` の行を加え、PyPI の `frida-15.2.2-py3.10-win-amd64.egg` から `frida/` と
+  `_frida.cp310-win_amd64.pyd` を `runtime/python/Lib/site-packages/` に取り出します。
 
 ## ペアリング検証に必要なもの
 

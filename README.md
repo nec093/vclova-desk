@@ -22,9 +22,9 @@ Clova Desk の Android 環境を起動するための一式です。実機のク
 - 7-Zip (任意)。QEMU の配布物の展開に使用します。無い場合は QEMU のインストーラを実行するため、
   管理者の確認が 1 回表示されます。
 
-Python や WSL は不要です。実物の CLOVA アプリでのペアリング ([docs/pairing.md](docs/pairing.md)) と
-通信の傍受 ([docs/capture.md](docs/capture.md)) は任意の機能で、初回セットアップの画面で追加
-できます。
+Python や WSL のインストールは不要です。通信の傍受 ([docs/capture.md](docs/capture.md)) に使う Frida
+は、初回セットアップが自動で取得します。実物の CLOVA アプリでのペアリング
+([docs/pairing.md](docs/pairing.md)) は任意の機能で、初回セットアップの画面で追加できます。
 
 ## 構成の概要
 

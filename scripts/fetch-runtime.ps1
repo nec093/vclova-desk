@@ -10,16 +10,16 @@
     (default)   QEMU for Windows        -> runtime\qemu\       (7-Zip unpacks the installer; without it the installer runs)
                 netsimd                 -> runtime\netsimd\    (from the Android Emulator package)
                 prebuilt binaries       -> kernel\, ramdisk_overlay\emu\, images\template\  (only when kernel\Image is missing)
-    -Capture    frida-server / gadget   -> runtime\frida15\, Frida 15.2.2 for Python -> runtime\frida15-venv\ (needs Python 3)
+                Frida 15.2.2            -> runtime\frida15\ (frida-server / gadget), runtime\python\ (embeddable Python 3.10
+                                           from python.org + frida from PyPI; no Python needs to be installed)
     -Phone      Android 14 system image -> runtime\phone\sdk\... (1.5 GB, for scripts\clovaphone.ps1)
 
 .EXAMPLE
   .\scripts\fetch-runtime.ps1
-  .\scripts\fetch-runtime.ps1 -Capture -Phone
+  .\scripts\fetch-runtime.ps1 -Phone
   .\scripts\fetch-runtime.ps1 -Only qemu,netsimd -CacheDir D:\downloads
 #>
 param(
-    [switch]$Capture,
     [switch]$Phone,
     [string[]]$Only = @(),          # any of: qemu, netsimd, prebuilt, frida, phone
     [string]$Tag = "",              # release tag for the prebuilt binaries, default: the latest release
@@ -30,9 +30,8 @@ param(
 $ErrorActionPreference = "Stop"
 $list = @($Only | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if (-not $list.Count) {
-    $list = @("qemu", "netsimd")
+    $list = @("qemu", "netsimd", "frida")
     if (-not (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) "kernel\Image"))) { $list += "prebuilt" }
-    if ($Capture) { $list += "frida" }
     if ($Phone) { $list += "phone" }
 }
 $a = @("--fetch", ($list -join ","))

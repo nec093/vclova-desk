@@ -27,6 +27,15 @@ namespace ClovaEmu
         static readonly string[][] FridaFiles = {
             new string[] { "frida-server-" + FridaVer + "-android-arm64.xz", "frida-server", "fc9013d92b04f8c7197005cba485cb5f368ab43c7a9873b1b05b4227fccf8bd2" },
             new string[] { "frida-gadget-" + FridaVer + "-android-arm64.so.xz", "frida-gadget.so", "dbb251150a544e3930e63393cc80f5a8740bfa20ab638670d886e67207b9c6bd" } };
+        // Frida の常駐ドライバ (tools\frida15_gate.py) 用の Python。PC の Python は使わない。
+        // PyPI の frida 15.2.2 は Windows 向けに Python 3.10 用の egg しか無いので、3.10 の埋め込み用 (最終のバイナリ配布 3.10.11)
+        const string PyFile = "python-3.10.11-embed-amd64.zip";
+        static readonly string[] PyUrls = { "https://www.python.org/ftp/python/3.10.11/" + PyFile };
+        const string PySha256 = "608619f8619075629c9c69f361352a0da6ed7e62f83a0e19c63e0ea32eb7629d";
+        const string EggFile = "frida-" + FridaVer + "-py3.10-win-amd64.egg";
+        static readonly string[] EggUrls = { "https://files.pythonhosted.org/packages/4c/d2/9d5bc7941dfb2b7c168bf47f626434a6d54e3ed3d2590d8fe3153cc9a450/" + EggFile };
+        const string EggSha256 = "62dc979344efd04a139f1c8546a6c17f14ffa5f7719b5c33577e243341fd994e";      // PyPI の公開値
+        const string FridaPyd = "_frida.cp310-win_amd64.pyd";
         const string SysFile = "x86_64-34_r14.zip";                             // Android 14, Google APIs, x86_64
         static readonly string[] SysUrls = { "https://dl.google.com/android/repository/sys-img/google_apis/" + SysFile };
         const string SysSha256 = "783a40134baf4f3012d4464fbe1571b1612a0dbd2e7a44d14bd8328923443833";
@@ -53,7 +62,8 @@ namespace ClovaEmu
                 case Qemu: return File.Exists(Path.Combine(RuntimeDir, "qemu\\qemu-system-aarch64.exe"));
                 case Netsimd: return File.Exists(Path.Combine(RuntimeDir, "netsimd\\netsimd.exe"));
                 case Prebuilt: return File.Exists(Path.Combine(Root, "kernel\\Image")) && File.Exists(Path.Combine(Root, "kernel\\wlan.ko"));
-                case Frida: return File.Exists(Path.Combine(RuntimeDir, "frida15\\frida-server")) && File.Exists(Path.Combine(RuntimeDir, "frida15-venv\\Scripts\\python.exe"));
+                case Frida: return File.Exists(Path.Combine(RuntimeDir, "frida15\\frida-server")) && File.Exists(Path.Combine(RuntimeDir, "frida15\\frida-gadget.so"))
+                                && File.Exists(FridaPython(Root)) && File.Exists(Path.Combine(RuntimeDir, "python\\Lib\\site-packages\\" + FridaPyd));
                 case Phone: return File.Exists(Path.Combine(RuntimeDir, "phone\\sdk\\system-images\\android-34\\google_apis\\x86_64\\system.img"));
             }
             throw new ArgumentException("unknown component: " + c);
@@ -139,37 +149,57 @@ namespace ClovaEmu
             r.L("phone: done (runtime\\phone\\sdk\\...\\x86_64)");
         }
 
+        /// <summary>Frida の常駐ドライバを動かす Python (runtime\python)。</summary>
+        public static string FridaPython(string root) { return Path.Combine(root, "runtime\\python\\python.exe"); }
+
         void GetFrida()
         {
-            // frida-server / gadget は .xz。展開とピン留め回避の常駐 (frida15_gate.py) に Python を使う
-            string py = FindPython();
-            if (py == null) throw new Exception("通信傍受には Windows 版 Python 3 が必要です (https://www.python.org/)");
+            // 1. 埋め込み用 Python (展開するだけ。インストールしない)。Lib\site-packages を検索パスに加える
+            r.S("Frida 用の Python をダウンロードしています");
+            string pyZip = Get(PyFile, PyUrls, "SHA256", PySha256);
+            string pyDir = Path.Combine(RuntimeDir, "python"), tmp = pyDir + ".tmp";
+            ResetDir(tmp);
+            ZipFile.ExtractToDirectory(pyZip, tmp);
+            string pth = Path.Combine(tmp, "python310._pth");
+            File.WriteAllText(pth, File.ReadAllText(pth).TrimEnd() + "\r\nLib\\site-packages\r\n");
+            string site = Path.Combine(tmp, "Lib\\site-packages");
+            Directory.CreateDirectory(site);
+
+            // 2. frida 15.2.2 (PyPI の egg) から、パッケージ本体と拡張モジュールだけを取り出す。
+            //    egg の _frida.py は setuptools 用の読み込み補助で、.pyd が優先されるため不要
+            r.S("Frida をダウンロードしています");
+            string egg = Get(EggFile, EggUrls, "SHA256", EggSha256);
+            int n = 0;
+            using (ZipArchive z = ZipFile.OpenRead(egg))
+            {
+                foreach (ZipArchiveEntry e in z.Entries)
+                {
+                    bool pkg = e.FullName.StartsWith("frida/") && e.FullName.EndsWith(".py") && !e.FullName.Contains("__pycache__");
+                    if (!pkg && e.FullName != FridaPyd) continue;
+                    string dst = Path.Combine(site, e.FullName.Replace('/', '\\'));
+                    Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                    e.ExtractToFile(dst, true);
+                    n++;
+                }
+            }
+            if (!File.Exists(Path.Combine(site, FridaPyd))) throw new Exception(EggFile + " に " + FridaPyd + " がありません");
+            Publish(tmp, pyDir);
+            string py = FridaPython(Root);
+            Exec(py, "-I -c \"import frida, sys; sys.exit(0 if frida.__version__ == '" + FridaVer + "' else 1)\"", false);
+            r.L("frida: python " + FridaVer + " ready (runtime\\python, " + n + " files)");
+
+            // 3. 端末側の frida-server / gadget (.xz を同じ Python で展開)
             string dir = Path.Combine(RuntimeDir, "frida15");
             Directory.CreateDirectory(dir);
             foreach (string[] f in FridaFiles)
             {
-                r.S("Frida をダウンロードしています");
                 string xz = Get(f[0], new string[] { "https://github.com/frida/frida/releases/download/" + FridaVer + "/" + f[0] }, "SHA256", f[2]);
                 string outPath = Path.Combine(dir, f[1]);
                 Exec(py, "-I -c \"import lzma,shutil,sys; shutil.copyfileobj(lzma.open(sys.argv[1]), open(sys.argv[2], 'wb'))\" \"" + xz + "\" \"" + outPath + ".part\"", false);
-                File.Delete(outPath);
+                if (File.Exists(outPath)) File.Delete(outPath);
                 File.Move(outPath + ".part", outPath);
             }
-            string venv = Path.Combine(RuntimeDir, "frida15-venv");
-            r.S("Frida の Python 環境を作成しています");
-            r.P(-1);
-            if (Directory.Exists(venv)) Directory.Delete(venv, true);
-            try
-            {
-                Exec(py, "-m venv \"" + venv + "\"", false);
-                Exec(Path.Combine(venv, "Scripts\\python.exe"), "-m pip install --disable-pip-version-check -q frida==" + FridaVer, false);
-            }
-            catch (Exception)
-            {
-                try { Directory.Delete(venv, true); } catch (Exception) { }
-                throw;
-            }
-            r.L("frida: done (runtime\\frida15, runtime\\frida15-venv)");
+            r.L("frida: done (runtime\\python, runtime\\frida15)");
         }
 
         /// <summary>GitHub リリースの VClovaDesk-*-win64.zip から、ビルド済みのもの (MANIFEST.json の binaries) だけを取り出す。</summary>
@@ -352,13 +382,6 @@ namespace ClovaEmu
             foreach (string d in new string[] { Environment.GetEnvironmentVariable("ProgramFiles"), Environment.GetEnvironmentVariable("ProgramFiles(x86)"), Environment.GetEnvironmentVariable("ProgramW6432") })
                 if (!string.IsNullOrEmpty(d) && File.Exists(Path.Combine(d, "7-Zip\\7z.exe"))) return Path.Combine(d, "7-Zip\\7z.exe");
             return OnPath("7z.exe");
-        }
-
-        /// <summary>Windows 版 Python。Microsoft Store の誘導用スタブ (WindowsApps) は除く。</summary>
-        public static string FindPython()
-        {
-            string p = OnPath("python.exe");
-            return p != null && p.IndexOf("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase) < 0 ? p : null;
         }
 
         static string OnPath(string exe)

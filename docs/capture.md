@@ -5,8 +5,10 @@
 
 ## 準備
 
-初回セットアップの画面で「通信傍受」を選ぶと、Frida 15.2.2 (端末側の frida-server / gadget と、
-PC 側の Python 環境) を取得します。Windows 版 Python 3 が必要です。CA とサーバ証明書は初回
+初回セットアップは既定で Frida 15.2.2 (端末側の frida-server / gadget と、PC 側で動かす Python と
+frida) を取得します。Python は公式の埋め込み用 (展開するだけで使えるもの) を `runtime/python/` に
+置くため、PC への Python のインストールは不要です。後から「起動時に傍受」を ON にした場合や Frida を
+消した場合も、VClovaDesk.exe を開くと管理画面の前に自動で取得し、ramdisk に入れます。CA とサーバ証明書は初回
 セットアップが作成し、CA を端末の信頼ストアに入れます。
 
 ## 有効化
@@ -19,7 +21,7 @@ PC 側の Python 環境) を取得します。Windows 版 Python 3 が必要で�
 ```
 # PC 側 (別ターミナルで常駐)
 VClovaDesk.exe --mitm
-runtime\frida15-venv\Scripts\python.exe -I tools\frida15_gate.py
+runtime\python\python.exe -I tools\frida15_gate.py
 
 # ゲスト側 (シリアルの root シェル)
 sh /emu/frida_srv.sh on
