@@ -32,7 +32,12 @@ sh /emu/mitm_ctl.sh on
 
 - PC 側の MITM プロキシ (`VClovaDesk.exe --mitm`、TLS 9443 / HTTP 9080) が TLS の ClientHello から接続先
   ホスト名 (SNI) を読み、ダミーサーバ用の CA でそのホスト用のサーバ証明書を動的に生成して TLS を
-  終端し、本物のサーバへ中継しながら全文を記録します。CA は端末の信頼ストアに入っているため、
+  終端し、本物のサーバへ中継しながら全文を記録します。
+- TLS は Windows の Schannel を直接使います (`src/manager/schannel.cs`、TLS 1.2)。先に本物のサーバと
+  接続し、端末が ALPN で申し出たプロトコルのうちサーバが選んだものに端末側も合わせます。HTTP/2 に
+  決まった接続 (Clova の会話サーバ `prod-ni-cic.clova.ai` など) は、フレームをそのまま中継しながら
+  HPACK を解読して記録します (`src/manager/h2.cs`)。開いたままの `/v1/directives` は、指示が届くたびに
+  記録します。CA は端末の信頼ストアに入っているため、
   system を信頼するアプリは透過的に復号できます。
 - ゲストの `/emu/mitm_ctl.sh on` が iptables で、`10.0.3.2` 以外あての 443 / 80 を
   `10.0.3.2:9443 / :9080` へ DNAT します。

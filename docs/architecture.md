@@ -93,7 +93,9 @@ WPF (C# + XAML) 実装です。`scripts\build.ps1` が Windows 標準の C# コ�
 - `phone.cs`: スマホ役の BLE セントラル
 - `clovasetup.cs`: 初期設定の手順 (Curve25519、セッション暗号、各特性のやり取り)
 - `server.cs`: ダミーの認可 / CIC サーバ
-- `mitm.cs`: 透過型 MITM プロキシ
+- `mitm.cs`: 透過型 MITM プロキシ (HTTP/1.1)
+- `schannel.cs`: Schannel を直接使う TLS (ALPN 対応。.NET Framework の SslStream は ALPN に非対応)
+- `h2.cs`: HTTP/2 のフレーム中継と HPACK の解読 (MITM の記録用)
 - `ui.cs` / `ui_panels.cs` / `ui_log.cs`: 画面と操作
 - `setup.cs`: 初回セットアップ (boot.img の展開、ramdisk、GPT ディスク、ext4、証明書)
 - `fetch.cs`: サードパーティ製ソフトウェアの取得 (版とハッシュ値を固定)

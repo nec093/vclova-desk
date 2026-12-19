@@ -4,6 +4,8 @@
 // このプロキシは TLS の SNI (または HTTP の Host) で本来の宛先を知り、信頼済み CA
 // (work\certs\ca.pfx) でそのホスト用のサーバ証明書をその場で作って TLS を終端し、平文の
 // 要求/応答を work\http.log と work\captures\ に記録してから、本物のサーバへ中継する。
+// TLS は Schannel を直接使う (schannel.cs): 本物のサーバと先につなぎ、Desk が申し出たプロトコル (ALPN) のうち
+// サーバが選んだものに Desk 側も合わせる。h2 に決まれば HTTP/2 のフレームをそのまま中継する (h2.cs)。
 // Clova クラウド (ダミーサーバ、8443) はこのプロキシを通さないので従来どおり。
 //
 // ui.ps1 / manager.ps1 が他の .cs と一緒にコンパイルする。using は core.cs のもの (C# 5)。
@@ -41,7 +43,7 @@ namespace ClovaEmu
         }
     }
 
-    public class MitmServer : IDisposable
+    public partial class MitmServer : IDisposable
     {
         public event Action<string> Log;
         public const int DefaultTlsPort = 9443, DefaultHttpPort = 9080;
@@ -151,6 +153,8 @@ namespace ClovaEmu
         void ServeTls(TcpClient c)
         {
             string host = null;
+            TcpClient up = null;
+            SchannelStream us = null, ds = null;
             try
             {
                 using (c)
@@ -158,25 +162,56 @@ namespace ClovaEmu
                     c.ReceiveTimeout = c.SendTimeout = 60000;
                     NetworkStream raw = c.GetStream();
                     byte[] buffered;
-                    host = PeekSni(raw, out buffered);
+                    List<string> offered;
+                    host = PeekSni(raw, out buffered, out offered);
                     if (host == null)
                     {
                         Say("MITM: SNI を取得できず切断");
                         return;
                     }
-                    using (SslStream ssl = new SslStream(new PrefixStream(buffered, raw), false))
+                    // 本物のサーバと先に TLS をつなぎ、Desk が申し出たプロトコルのうちサーバが選んだものを知る
+                    string proto = null;
+                    try
                     {
-                        try { ssl.AuthenticateAsServer(CertFor(host), false, SslProtocols.Tls12 | SslProtocols.Tls11 | SslProtocols.Tls, false); }
-                        catch (Exception e) { Say("MITM: " + host + " の TLS 終端に失敗: " + e.Message); return; }
-                        HttpRequest req = ReadRequest(ssl);
-                        if (req != null) Forward(req, host, 443, true, ssl);
+                        up = new TcpClient();
+                        up.Connect(host, 443);
+                        up.ReceiveTimeout = up.SendTimeout = 60000;
+                        us = SchannelStream.Client(up.GetStream(), host, offered.Count > 0 ? offered.ToArray() : new string[] { "http/1.1" });
+                        proto = us.Protocol;
                     }
+                    catch (Exception e)
+                    {
+                        Say("MITM: " + host + " へ TLS でつなげません: " + e.Message);
+                        if (us != null) us.Dispose();
+                        if (up != null) up.Close();
+                        us = null;
+                        up = null;
+                    }
+                    string[] accept = proto != null && offered.Contains(proto) ? new string[] { proto } : null;
+                    try { ds = SchannelStream.Server(new PrefixStream(buffered, raw), CertFor(host), accept); }
+                    catch (Exception e) { Say("MITM: " + host + " の TLS 終端に失敗: " + e.Message); return; }
+                    if (us != null && proto == "h2" && ds.Protocol == "h2")
+                    {
+                        // 開いたままの接続 (CIC の /v1/directives など) があるので、無通信で切らない
+                        c.ReceiveTimeout = c.SendTimeout = 0;
+                        up.ReceiveTimeout = up.SendTimeout = 0;
+                        RelayH2(ds, us, host);
+                        return;
+                    }
+                    HttpRequest req = ReadRequest(ds);
+                    if (req != null) Forward(req, host, 443, true, ds, us);
                 }
             }
             catch (IOException) { }
             catch (ObjectDisposedException) { }
             catch (SocketException) { }
             catch (Exception e) { Say("MITM(TLS " + (host ?? "?") + "): " + e.Message); }
+            finally
+            {
+                if (ds != null) ds.Dispose();
+                if (us != null) us.Dispose();
+                if (up != null) up.Close();
+            }
         }
 
         // ---- 平文 HTTP (ポート 9080) ----
@@ -204,21 +239,21 @@ namespace ClovaEmu
         }
 
         // ---- 本物のサーバへ中継し、全文を記録 ----
-        void Forward(HttpRequest req, string host, int port, bool tls, Stream client)
+        /// <param name="upstream">TLS でつないだ本物のサーバ (ServeTls)。null ならここでつなぐ。</param>
+        void Forward(HttpRequest req, string host, int port, bool tls, Stream client, Stream upstream = null)
         {
             byte[] respHead; byte[] respBody, logBody; string respLine = "", respCT = null;
             try
             {
-                using (TcpClient up = new TcpClient())
+                using (TcpClient up = upstream == null ? new TcpClient() : null)
                 {
-                    up.Connect(host, port);
-                    up.ReceiveTimeout = up.SendTimeout = 60000;
-                    Stream us = up.GetStream();
-                    if (tls)
+                    Stream us = upstream;
+                    if (us == null)
                     {
-                        SslStream ssl = new SslStream(us, false, delegate { return true; });
-                        ssl.AuthenticateAsClient(host);
-                        us = ssl;
+                        up.Connect(host, port);
+                        up.ReceiveTimeout = up.SendTimeout = 60000;
+                        us = up.GetStream();
+                        if (tls) us = SchannelStream.Client(us, host, null);
                     }
                     // 要求を本物へ (Connection: close にして応答終端を単純化、Accept-Encoding はそのまま)
                     byte[] reqBytes = BuildRequest(req, host);
@@ -386,9 +421,11 @@ namespace ClovaEmu
         }
 
         // ---- TLS ClientHello から SNI を読む (読んだバイトは buffered に残す) ----
-        static string PeekSni(Stream s, out byte[] buffered)
+        static string PeekSni(Stream s, out byte[] buffered, out List<string> alpn)
         {
             buffered = new byte[0];
+            alpn = new List<string>();
+            string sni = null;
             byte[] hdr = ReadN(s, 5);
             if (hdr == null) return null;
             buffered = hdr;
@@ -424,16 +461,27 @@ namespace ClovaEmu
                             int nameType = rec[q];
                             int nameLen = (rec[q + 1] << 8) | rec[q + 2];
                             q += 3;
-                            if (nameType == 0 && q + nameLen <= rec.Length)
-                                return Encoding.ASCII.GetString(rec, q, nameLen);
+                            if (nameType == 0 && q + nameLen <= rec.Length && sni == null)
+                                sni = Encoding.ASCII.GetString(rec, q, nameLen);
                             q += nameLen;
+                        }
+                    }
+                    else if (type == 0x0010 && len >= 2)        // application_layer_protocol_negotiation
+                    {
+                        int q = p + 2, qend = Math.Min(p + 2 + ((rec[p] << 8) | rec[p + 1]), rec.Length);
+                        while (q < qend)
+                        {
+                            int n = rec[q];
+                            if (q + 1 + n > qend) break;
+                            alpn.Add(Encoding.ASCII.GetString(rec, q + 1, n));
+                            q += 1 + n;
                         }
                     }
                     p += len;
                 }
             }
             catch (Exception) { }
-            return null;
+            return sni;
         }
 
         static byte[] ReadN(Stream s, int n)

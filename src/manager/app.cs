@@ -159,7 +159,7 @@ namespace ClovaEmu.Wpf
                     return QemuKick.Run(a.Int("--port", Emu.QmpPort), a.Int("--timeout", 60), a.Get("--log", null));
 
                 case "--mitm":
-                    MitmServer.RunConsole(Path.Combine(work, "certs\\ca.pfx"), "emu", 9443, 9080, work);
+                    MitmServer.RunConsole(Path.Combine(work, "certs\\ca.pfx"), "emu", a.Int("--tls-port", 9443), a.Int("--http-port", 9080), a.Get("--log-dir", work));
                     return 0;
                 case "--server":
                     DummyServer.RunConsole(Path.Combine(work, "certs\\server.pfx"), "emu", 8443);

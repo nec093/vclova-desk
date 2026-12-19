@@ -5,6 +5,8 @@ phone.cs
 clovasetup.cs
 server.cs
 mitm.cs
+schannel.cs
+h2.cs
 setup.cs
 fetch.cs
 audio.cs
